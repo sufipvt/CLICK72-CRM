@@ -1,0 +1,203 @@
+{
+  "components": {
+    "parameters": {},
+    "schemas": {
+      "ErrorEnvelope": {
+        "properties": {
+          "error": {
+            "properties": {
+              "code": {
+                "enum": [
+                  "INVALID_REQUEST",
+                  "UNAUTHENTICATED",
+                  "MFA_REQUIRED",
+                  "FORBIDDEN",
+                  "TENANT_SUSPENDED",
+                  "TENANT_READ_ONLY",
+                  "PASSWORD_CHANGE_REQUIRED",
+                  "NOT_FOUND",
+                  "DUPLICATE_LEAD",
+                  "CONFLICT",
+                  "VERSION_CONFLICT",
+                  "PAYLOAD_TOO_LARGE",
+                  "VALIDATION_FAILED",
+                  "PLAN_LIMIT_REACHED",
+                  "RATE_LIMITED",
+                  "ACCOUNT_LOCKED",
+                  "INTERNAL_ERROR",
+                  "SERVICE_UNAVAILABLE"
+                ],
+                "example": "VALIDATION_FAILED",
+                "type": "string"
+              },
+              "fields": {
+                "items": {
+                  "$ref": "#/components/schemas/ErrorField"
+                },
+                "type": "array"
+              },
+              "message": {
+                "example": "Please fix 1 thing below.",
+                "type": "string"
+              },
+              "requestId": {
+                "example": "0193a000-0000-7000-8000-000000000001",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "ErrorField": {
+        "properties": {
+          "message": {
+            "description": "User-friendly validation message",
+            "example": "Enter a valid mobile number.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Field path that failed validation",
+            "example": "phone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "message"
+        ],
+        "type": "object"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "enum": [
+              "ok"
+            ],
+            "type": "string"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "timestamp"
+        ],
+        "type": "object"
+      },
+      "ReadyResponse": {
+        "properties": {
+          "checks": {
+            "properties": {
+              "postgres": {
+                "enum": [
+                  "ok"
+                ],
+                "type": "string"
+              },
+              "redis": {
+                "enum": [
+                  "ok"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "postgres",
+              "redis"
+            ],
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "ready"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "checks"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Click 72 CRM backend API. Phase 0: foundation, health/readiness probes, and error envelope.",
+    "title": "Click 72 CRM API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/health": {
+      "get": {
+        "description": "Returns ok when the API process is running without hitting external dependencies.",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "API process is alive"
+          }
+        },
+        "summary": "Liveness probe",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/ready": {
+      "get": {
+        "description": "Verifies PostgreSQL and Redis connectivity before accepting traffic.",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadyResponse"
+                }
+              }
+            },
+            "description": "Dependencies are reachable"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Readiness probe",
+        "tags": [
+          "Health"
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "webhooks": {}
+}

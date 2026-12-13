@@ -1,0 +1,12 @@
+# Replace with real GitHub usernames once the Click 72 org is set up.
+# Every PR needs the *other* developer's approval (branch protection, history.md R-7).
+*                  @DEV_A_GITHUB @DEV_B_GITHUB
+/backend/          @DEV_A_GITHUB
+/deploy/           @DEV_A_GITHUB
+/frontend/         @DEV_B_GITHUB
+/admin/            @DEV_B_GITHUB
+/shared/           @DEV_A_GITHUB @DEV_B_GITHUB
+/docs/             @DEV_A_GITHUB @DEV_B_GITHUB
+/backendPlan.md    @DEV_A_GITHUB @DEV_B_GITHUB
+/history.md        @DEV_A_GITHUB @DEV_B_GITHUB
+/.github/          @DEV_A_GITHUB @DEV_B_GITHUB

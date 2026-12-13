@@ -1,0 +1,131 @@
+model Tenant {
+  id             String    @id @db.Uuid
+  name           String
+  slug           String?   @unique @db.Citext
+  businessEmail  String?   @map("business_email") @db.Citext
+  businessPhone  String?   @map("business_phone")
+  timezone       String    @default("Asia/Kolkata")
+  defaultCountry String    @default("IN") @map("default_country") @db.Char(2)
+  address        Json?
+  logoObjectKey  String?   @map("logo_object_key")
+  status         String    @default("trial")
+  settings       Json      @default("{}")
+  closedAt       DateTime? @map("closed_at") @db.Timestamptz
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenantUsers   TenantUser[]
+  roles         Role[]
+  teams         Team[]
+  invitations   Invitation[]
+  counters      TenantCounter[]
+  leadSources   LeadSource[]
+  lostReasons   LostReason[]
+  leads         Lead[]
+  followUps     FollowUp[]
+  integrations  Integration[]
+  subscriptions Subscription[]
+  supportGrants SupportGrant[]
+  exports       Export[]
+
+  @@map("tenants")
+}
+
+model Role {
+  id          String   @id @db.Uuid
+  tenantId    String?  @map("tenant_id") @db.Uuid
+  key         String
+  name        String
+  permissions String[] @default([])
+  isSystem    Boolean  @default(false) @map("is_system")
+
+  tenant      Tenant?      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenantUsers TenantUser[]
+  invitations Invitation[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, key])
+  @@map("roles")
+}
+
+model TenantUser {
+  id            String    @id @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  roleId        String    @map("role_id") @db.Uuid
+  status        String    @default("active")
+  joinedAt      DateTime? @map("joined_at") @db.Timestamptz
+  deactivatedAt DateTime? @map("deactivated_at") @db.Timestamptz
+  deactivatedBy String?   @map("deactivated_by") @db.Uuid
+  displayName   String?   @map("display_name")
+  phone         String?
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  role         Role         @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  teamMembers  TeamMember[]
+  assignedLead Lead[]       @relation("LeadAssignee")
+  followUps    FollowUp[]   @relation("FollowUpAssignee")
+
+  @@unique([tenantId, userId])
+  @@unique([tenantId, id])
+  @@map("tenant_users")
+}
+
+model Team {
+  id        String   @id @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  members     TeamMember[]
+  invitations Invitation[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("teams")
+}
+
+model TeamMember {
+  tenantId     String  @map("tenant_id") @db.Uuid
+  teamId       String  @map("team_id") @db.Uuid
+  tenantUserId String  @map("tenant_user_id") @db.Uuid
+  isManager    Boolean @default(false) @map("is_manager")
+
+  team       Team       @relation(fields: [tenantId, teamId], references: [tenantId, id], onDelete: Restrict)
+  tenantUser TenantUser @relation(fields: [tenantId, tenantUserId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([teamId, tenantUserId])
+  @@map("team_members")
+}
+
+model Invitation {
+  id         String    @id @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  email      String    @db.Citext
+  roleId     String    @map("role_id") @db.Uuid
+  teamId     String?   @map("team_id") @db.Uuid
+  tokenHash  Bytes     @unique @map("token_hash")
+  invitedBy  String    @map("invited_by") @db.Uuid
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz
+  acceptedAt DateTime? @map("accepted_at") @db.Timestamptz
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  team   Team?  @relation(fields: [tenantId, teamId], references: [tenantId, id], onDelete: Restrict)
+
+  @@map("invitations")
+}
+
+model TenantCounter {
+  tenantId String @map("tenant_id") @db.Uuid
+  key      String
+  value    BigInt @default(0)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, key])
+  @@map("tenant_counters")
+}

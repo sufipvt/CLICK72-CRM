@@ -1,0 +1,167 @@
+# 05 — API Contract (v1)
+
+The committed, generated **`docs/openapi.json`** is the contract (interactive docs at `/openapi` outside production). This file defines the conventions and the endpoint inventory. **Backend proposes, frontend reviews, both approve** before a module is implemented (BP §18). Rules for keeping the spec current: backendPlan §10.
+
+## 1. Conventions
+- Prefix `/api/v1`. JSON only (`application/json; charset=utf-8`), except CSV export and raw-body webhooks.
+- **camelCase** field names. IDs are UUID strings. Times are ISO-8601 UTC (`2026-12-02T06:30:00Z`); the frontend shows them in the business's timezone.
+- **Tenant routes** live under `/api/v1/t/{tenantId}/…`. The server checks the caller's membership on every request (D-005). Not a member → 404.
+- Auth is the session cookie (same origin through Caddy). Every non-GET request must send `X-C72-Client: 1`; an `Origin` header, when present, must be ours.
+- Creates accept `Idempotency-Key: <8–100 chars [A-Za-z0-9_-]>`; a repeat returns the original result with **200** instead of **201** (D-009).
+- Lead PATCH sends `If-Match: "<version>"`; stale → **409 `VERSION_CONFLICT`**.
+- Lists: `?limit=25&cursor=…` (max 100) → `{ "items": [...], "nextCursor": "…" | null }`. Totals only where cheap (`?withTotal=true`).
+- Sort via `sort=createdAt:desc` from a per-route allow-list. Empty query values (`?status=`) count as not sent.
+- Responses never include `tenantId` internals, password/token hashes, secrets, or fields beyond the caller's permission.
+
+### 1.1 Error envelope (D-007)
+Every non-2xx response:
+```json
+{
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "Please fix 2 things below.",
+    "fields": [
+      { "path": "phone", "message": "Enter a valid mobile number. This one has 9 digits." },
+      { "path": "lostReasonId", "message": "Choose why the lead was lost." }
+    ],
+    "requestId": "01J…"
+  }
+}
+```
+`requestId` equals the `X-Request-Id` response header. `fields` is present for 422.
+
+### 1.2 Error codes (`shared/errors.ts`; add new ones there, never inline)
+| HTTP | code | When |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | malformed JSON, bad headers |
+| 401 | `UNAUTHENTICATED` | no/expired session |
+| 401 | `MFA_REQUIRED` | step-up code needed |
+| 403 | `FORBIDDEN` | member without the permission, or missing `X-C72-Client` / bad Origin |
+| 403 | `TENANT_SUSPENDED` / `TENANT_READ_ONLY` | billing/platform state |
+| 403 | `PASSWORD_CHANGE_REQUIRED` | invited/admin-created account must set a password first |
+| 404 | `NOT_FOUND` | missing, **or not yours** (other business, outside your scope) |
+| 409 | `DUPLICATE_LEAD` | phone match on manual create (`error.existing` summary if in scope) |
+| 409 | `CONFLICT` | state change not allowed (e.g. complete a cancelled follow-up) |
+| 409 | `VERSION_CONFLICT` | stale `If-Match` |
+| 413 | `PAYLOAD_TOO_LARGE` | body over limit |
+| 422 | `VALIDATION_FAILED` | see `fields` |
+| 422 | `PLAN_LIMIT_REACHED` | e.g. max users |
+| 429 | `RATE_LIMITED` / `ACCOUNT_LOCKED` | with `Retry-After` |
+| 500 | `INTERNAL_ERROR` | details only in logs/Sentry |
+| 503 | `SERVICE_UNAVAILABLE` | database down — never pretend a save worked (BP §15) |
+
+## 2. Endpoint inventory
+"Perm" = permission key from docs/01 §4.2; record scope (own / team / all) is applied by the module policy on top.
+
+### Auth & me (no tenant in path)
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST | `/auth/register` | public | user + business + owner membership; sends verification; generic reply |
+| POST | `/auth/verify-email` | public | `{ token }` |
+| POST | `/auth/resend-verification` | public | rate-limited, generic reply |
+| POST | `/auth/login` | public | `{ email, password }` → cookie; `{ mfaRequired: true }` if MFA is on |
+| POST | `/auth/mfa` | partial session | `{ code }` |
+| POST | `/auth/logout` | session | ends this session |
+| POST | `/auth/forgot-password` | public | always 202 |
+| POST | `/auth/reset-password` | public | `{ token, password }`; ends all sessions |
+| POST | `/auth/invitations/lookup` · `/auth/invitations/accept` | public | `{ token }` / `{ token, name?, password? }` |
+| GET | `/me` | session | user, memberships `[{ tenantId, tenantName, role, permissions, timezone, country }]` |
+| PATCH | `/me` | session | name, phone, notification preferences |
+| POST | `/me/password` | session | current + new |
+| POST | `/me/mfa/setup` · `/me/mfa/enable` · `/me/mfa/disable` | session + step-up | |
+| GET | `/me/sessions` · DELETE `/me/sessions/{id}` · POST `/me/sessions/sign-out-others` | session | |
+
+### Business settings — `/t/{tenantId}`
+| GET | `/t/{tenantId}` | any member | business profile |
+| PATCH | `/t/{tenantId}` | `settings.manage` | name, contacts, timezone, country, settings |
+| POST | `/t/{tenantId}/logo` | `settings.manage` | multipart ≤ 1 MB |
+| GET · POST · PATCH | `/t/{tenantId}/lost-reasons[/{id}]` | read: member · write: `settings.manage` | no delete (deactivate) |
+| GET · POST · PATCH | `/t/{tenantId}/lead-sources[/{id}]` | read: member · write: `settings.manage` | auto-assign settings |
+
+### People
+| GET | `/t/{tenantId}/members` | `user.view` | filters: role, status, team |
+| GET | `/t/{tenantId}/members/{id}` | `user.view` + scope | profile, workload, performance summary |
+| POST | `/t/{tenantId}/invitations` | `user.invite` | `{ email, role, teamId? }`; plan limit |
+| POST | `/t/{tenantId}/invitations/{id}/resend` · `/revoke` | `user.invite` | |
+| PATCH | `/t/{tenantId}/members/{id}` | `user.change_role` | role, teams |
+| POST | `/t/{tenantId}/members/{id}/deactivate` | `user.deactivate` + step-up | `{ handoverUserId \| null }` |
+| POST | `/t/{tenantId}/members/{id}/reactivate` | `user.deactivate` | plan limit |
+| GET · POST · PATCH | `/t/{tenantId}/teams[/{id}]` · PUT `/t/{tenantId}/teams/{id}/members` | `team.manage` | |
+
+### Leads
+| GET | `/t/{tenantId}/leads` | `lead.view` | `q, status[], assignee (uuid\|unassigned\|me), source[], createdFrom/To, followUpFrom/To, overdue, team, possibleDuplicate, archived, sort, limit, cursor` |
+| POST | `/t/{tenantId}/leads` | `lead.create` | Idempotency-Key; `force: true` needs `lead.create_despite_duplicate`; 201 or 409 `DUPLICATE_LEAD` |
+| GET | `/t/{tenantId}/leads/{id}` | scope | lead + source + assignee + open follow-ups + counts |
+| PATCH | `/t/{tenantId}/leads/{id}` | `lead.update_fields` | `If-Match` |
+| POST | `/t/{tenantId}/leads/{id}/status` | `lead.update_status` (+ `lead.reopen`) | `{ status, lostReasonId?, lostNote?, remark? }` |
+| POST | `/t/{tenantId}/leads/{id}/assign` | `lead.assign` | `{ userId \| null, reason? }`; target must be assignable by caller |
+| POST | `/t/{tenantId}/leads/bulk-assign` | `lead.bulk_assign` | `{ leadIds (≤200), userId, reason? }` → per-id results |
+| POST | `/t/{tenantId}/leads/{id}/archive` · `/restore` | `lead.archive` | |
+| GET | `/t/{tenantId}/leads/{id}/activities` | scope | cursor, type filter |
+| POST | `/t/{tenantId}/leads/{id}/activities` | `activity.create` | **Log call** in one transaction: `{ type: "call"\|"remark", callOutcome?, remarks?, followUp?: { scheduledAt, reminderOffsetMin, type, note }, statusChange?: {…} }` |
+| GET | `/t/{tenantId}/leads/{id}/assignments` | owner/manager | history |
+| GET | `/t/{tenantId}/leads/{id}/enquiries` | scope | repeat enquiries |
+| GET | `/t/{tenantId}/duplicates` | owner/manager | possible-duplicate queue |
+| POST | `/t/{tenantId}/duplicates/{id}/dismiss` · `/t/{tenantId}/leads/{id}/merge` | owner/manager | `{ intoLeadId }` |
+| GET | `/t/{tenantId}/search?q=` | member | top-bar quick search over visible leads (10 results) |
+
+### Follow-ups
+| GET | `/t/{tenantId}/follow-ups` | scope | `view=today\|overdue\|upcoming\|completed\|calendar, from, to, assignee` |
+| POST | `/t/{tenantId}/follow-ups` | `followup.create` | Idempotency-Key |
+| PATCH | `/t/{tenantId}/follow-ups/{id}` | scope | note, type, reminder offset |
+| POST | `/t/{tenantId}/follow-ups/{id}/reschedule` | scope | `{ scheduledAt, reason? }` → old one `rescheduled`, new one created, reminders moved |
+| POST | `/t/{tenantId}/follow-ups/{id}/complete` | scope | `{ outcomeActivity?: {…} }` |
+| POST | `/t/{tenantId}/follow-ups/{id}/cancel` | scope | `{ reason }` |
+
+### Notifications
+| GET | `/t/{tenantId}/notifications?unread=true` | member | |
+| POST | `/t/{tenantId}/notifications/{id}/read` · `/read-all` | member | |
+
+### Reports — all take `from, to, preset, assignee, source, status`, computed in the business's timezone
+| GET | `/t/{tenantId}/reports/overview` | `report.view` | dashboard tiles |
+| GET | `/t/{tenantId}/reports/me` | member | salesperson dashboard |
+| GET | `/t/{tenantId}/reports/sources` · `/employees` · `/follow-ups` · `/calls` · `/recent-activity` | `report.view` | |
+
+### Exports
+| POST | `/t/{tenantId}/exports/leads` | `export.leads` (+ step-up > 1,000 rows) | lead filters; ≤ 5,000 → `200 text/csv` stream; more → `202 { exportId }` |
+| GET | `/t/{tenantId}/exports/{id}` | requester | status + short-lived signed URL |
+
+### Integrations
+| GET | `/t/{tenantId}/integrations` | `integration.manage` | list + health |
+| POST | `/t/{tenantId}/integrations` | `integration.manage` + step-up | `{ provider: "website"\|"google_ads"\|"zapier", name, sourceId, authMode }` → endpoint URL + secret, shown **once** |
+| GET · PATCH | `/t/{tenantId}/integrations/{id}` | `integration.manage` | config, status, `secretLast4`; pause/resume, mapping |
+| POST | `/t/{tenantId}/integrations/{id}/rotate-secret` | step-up | new secret shown once |
+| POST | `/t/{tenantId}/integrations/{id}/test` | `integration.manage` | synthetic event through the pipeline, marked test |
+| GET | `/t/{tenantId}/integrations/{id}/events` | `integration.manage` | recent events (masked, no payload) |
+| POST | `/t/{tenantId}/integrations/{id}/events/{eventId}/retry` | `integration.manage` | failed/dead events |
+| DELETE | `/t/{tenantId}/integrations/{id}` | step-up | disconnect; events kept |
+| GET | `/t/{tenantId}/integrations/meta/connect` · `/integrations/meta/callback` | owner | V1.1 (Phase 10) |
+
+### Billing
+| GET | `/t/{tenantId}/billing` | `billing.manage` | plan, status, period, usage vs limits, payments |
+| POST | `/t/{tenantId}/billing/checkout` | `billing.manage` | `{ planCode, cycle }` → Razorpay subscription id |
+| POST | `/t/{tenantId}/billing/change-plan` · `/cancel` · `/resume` | `billing.manage` + step-up | |
+| GET | `/t/{tenantId}/billing/invoices/{id}` | `billing.manage` | signed URL |
+
+### Audit
+| GET | `/t/{tenantId}/audit-logs` | `audit.view` | actor, action, entity, dates |
+
+### Webhooks (no session — docs/04 §5)
+| POST | `/hooks/website/{publicKey}` | HMAC signature or `X-Api-Key` |
+| POST | `/hooks/google/{publicKey}` | `google_key` in body |
+| GET · POST | `/hooks/meta` | verify token (GET) / `X-Hub-Signature-256` (POST) |
+| POST | `/hooks/razorpay` | `X-Razorpay-Signature` |
+
+Website payload (customer docs in `docs/integrations/website.md`, written in Phase 6):
+```json
+{ "name": "Asha Rao", "phone": "+91 98765 43210", "email": "asha@example.com",
+  "message": "Need a quote", "source": "Landing page", "campaign": "Diwali-2026",
+  "formId": "contact-v2", "utm": { "source": "google", "medium": "cpc", "campaign": "diwali" },
+  "consent": true, "custom": { "budget": "50k" } }
+```
+
+### Platform (Click 72 staff, `admin.click72.com`, platform session)
+`POST /platform/auth/login` · `/platform/auth/mfa` · `/platform/auth/logout` · `GET /platform/tenants` · `GET /platform/tenants/{id}` (metadata + counts only) · `POST /platform/tenants/{id}/suspend|reactivate|close` · `GET/POST/PATCH /platform/plans` · `GET /platform/health` (queue depth, reminder lag, webhook failure rates, error rates) · `GET/POST /platform/support-grants` · `POST /platform/announcements` · `GET/PATCH /platform/feature-flags` · `GET /platform/audit-logs`.
+
+### Health
+`GET /health` (process up, no dependencies) · `GET /ready` (Postgres + Redis reachable, migrations applied) — no auth, only `ok`/`fail`.

@@ -1,0 +1,83 @@
+# Click 72 CRM — History
+
+A running record of rules, decisions and the reasons behind them. Newest entries at the bottom of each section. Update this file whenever a decision is made, changed, or a rule is added — in the same PR as the change. Plan itself: [`backendPlan.md`](backendPlan.md). Where the plan and this file disagree, this file wins.
+
+Format: **ID — decision.** *Why.* Status (`Proposed` = our choice, owner may overturn · `Accepted` = owner agreed · `Superseded by D-xxx`).
+
+## Working rules
+| # | Rule | Source |
+|---|------|--------|
+| R-1 | Plan first in `backendPlan.md`; **no code or migrations until the owner approves the plan** | 2026-12-02 |
+| R-2 | Work phase by phase, one at a time, each only on the owner's go-ahead (BP §19.1) | 2026-12-02 |
+| R-3 | Update the OpenAPI docs (`docs/openapi.json` + frontend types via `bun run gen:api`) whenever routes change | 2026-12-02 |
+| R-4 | Keep this `history.md` current with important discussions, rules and decisions | 2026-12-02 |
+| R-5 | The Blueprint is the requirement. Any deviation is written in "Blueprint deviations" below with the owner's approval | 2026-12-02 |
+| R-6 | Nothing from the Blueprint's V1 exclusions (BP §2.2) is built without written approval | 2026-12-02 |
+| R-7 | Every PR is reviewed by the other developer; no one merges their own work | 2026-12-02 |
+| R-8 | Docs change in the same PR as the code they describe (schema → docs/03, routes → OpenAPI + docs/05) | 2026-12-02 |
+| R-9 | This is a standalone product: no code, data or infrastructure shared with any other project | 2026-12-02 |
+
+## Decisions
+
+### Team decisions (2026-12-02)
+- **D-000 — PostgreSQL is the database; the CRM gets its own domain and servers (`app.`, `admin.`, `api.click72.com`).** Matches BP §6.1/§7 and BP §12 domain structure. *Accepted (team).*
+- **D-001 — Stack: Bun, TypeScript, Prisma 7 + Postgres, Redis + BullMQ, pino, OpenAPI-first, Vite + React.** Both developers already know it well, which matters with a two-person team. The Blueprint suggests Node + NestJS/Express "or an approved alternative" (BP §5.1, §6.1). *Proposed — needs Click 72 approval (Q-02).*
+- **D-002 — Hono with `@hono/zod-openapi` as the HTTP framework (not Elysia, not NestJS).** Zod schemas give validation and OpenAPI from one definition; Hono's middleware model fits per-tenant guards (`/t/:tenantId/*`); it also runs on Node if we ever need to leave Bun. *Proposed.*
+- **D-003 — Redis + BullMQ for background jobs; a separate worker process.** Blueprint §6.1 suggests it; repeatable jobs, delays, retries with backoff, deterministic job ids. Supersedes the earlier pg-boss idea. *Proposed.*
+- **D-004 — Keep Postgres Row-Level Security under the application checks.** A multi-business CRM's worst failure is one business seeing another's leads (BP §3, M2 "critical requirement"). App checks alone fail open when a query forgets the filter; RLS returns zero rows instead. Every tenant query runs in `withTenant`, which does `SET LOCAL app.tenant_id`. Composite FKs `(tenant_id, id)` stop cross-tenant references. Must be proven by a spike in Phase 0. *Proposed.*
+- **D-005 — The tenant id is in the URL (`/api/v1/t/{tenantId}/…`) and checked against the user's membership on every request.** A person in two businesses just switches URL, no session state to keep in sync. Non-member → 404 (can't probe ids); member without permission → 403. Tenant ids in bodies/queries are never trusted. Supersedes "active tenant on the session". *Proposed.*
+- **D-006 — Database first, queue second.** Rows (reminders, webhook events, deliveries) are committed first; jobs are added after commit with `queueWithin()` (2 s cap, never blocks or fails the request); job ids are deterministic so re-adding is a no-op; a reconciler every minute re-queues anything still pending. *Why:* BullMQ lives in Redis, so it can't join a Postgres transaction; this keeps "saved but never processed" impossible and survives Redis loss. *Proposed.*
+- **D-007 — One error envelope: `{ error: { code, message, fields?, requestId } }`.** Simple for the frontend to render; `fields` carries per-field messages for forms (422). Supersedes RFC 9457. *Proposed.*
+- **D-008 — Opaque sessions stored in Postgres; frontends reach the API same-origin through Caddy.** Instant revocation (deactivated employee, password change, suspension — BP §8.7); only a peppered hash is stored. Caddy proxies `app.click72.com/api/*` and `admin.click72.com/api/*` to the API so the cookie is first-party with `SameSite=Lax`, and CORS stays closed. Writes also need `X-C72-Client: 1` + allowed `Origin` (a cross-site form can't set that header). Sessions are in Postgres, not Redis, so a Redis restart never logs everyone out. *Proposed.*
+- **D-009 — Idempotency keys on creates** via a unique column plus a race fallback (unique violation → return the existing row). BP §15 "internet drops → avoid duplicate submission". *Proposed.*
+- **D-010 — Rate limiting in Redis (fixed window, Lua), failing open when Redis is down — except login, which also uses DB counters (5 failures → 15-minute lock).** A cache outage must not take the CRM down, but brute-force protection must not disappear with it. *Proposed.*
+- **D-011 — Frontends are Vite + React SPAs (customer app and admin app), not Next.js.** The CRM is behind a login, so server rendering adds nothing; static files served by Caddy are cheap and simple. *Proposed.*
+- **D-012 — Click 72 Super Admin is a separate identity (`platform_admins`) and a separate app (`admin.click72.com`) with mandatory MFA; no default access to lead data, only time-boxed support grants approved by the business owner and audited.** BP §3.1 "support access must be permission-controlled, logged and auditable". *Proposed.*
+- **D-013 — Follow-up "overdue" is derived (`scheduled_at < now()` and still open), not a stored status.** A stored status needs a job to flip it and drifts after downtime; derived can't be wrong. The API still exposes `isOverdue`. *Proposed.*
+- **D-014 — Prisma schema split into one file per domain under `backend/prisma/schema/`; client generated into `backend/src/generated/prisma`.** ~30 tables; one file would be hard to review. *Proposed.*
+- **D-015 — Modular monolith: one backend codebase with feature modules; API and worker are two processes from the same Docker image (plus a `migrate` role).** BP §6.1 "do not build unnecessary microservices". *Proposed.*
+- **D-016 — Lead capture: Google Ads via its native lead-form webhook (no API developer token needed); Meta via Zapier/Pabbly in V1, direct integration in V1.1 after Meta approval.** BP §17 "do not let API approvals hold up the project". *Proposed.*
+- **D-017 — Biome for lint/format, `tsc --noEmit` for types.** One fast tool for both. *Proposed.*
+- **D-018 — Shared package `shared/` holds only framework-free code: enums, permission table, limits, error codes, phone/date helpers.** Backend Zod schemas are the API source of truth; the frontend gets types from OpenAPI (`openapi-typescript` + `openapi-fetch`), not by importing backend code. *Proposed.*
+- **D-019 — No caching of private data: every API response is `Cache-Control: no-store`; no Redis/Caddy response cache behind a login.** CRM data is private and changes constantly; a cached response could show stale or another user's data. *Proposed.*
+
+### Earlier ideas that were replaced (kept for the record)
+- pg-boss queue → D-003. NestJS → D-002. Next.js with rewrites → D-011 + Caddy (D-008). RFC 9457 errors → D-007. Session-held active tenant → D-005. Separate ADR files → this log.
+
+## Open questions (need Click 72's answer)
+| ID | Question | Our default if no answer | Needed by |
+|---|---|---|---|
+| Q-01 | Hosting: single VPS with Docker Compose + Caddy (cheapest, our proven setup) or AWS from day one? Region (India/Mumbai vs other)? | One VPS in India or Singapore; documented move-to-AWS path | Phase 0 |
+| Q-02 | Approve the stack in D-001/D-002/D-011 (Blueprint asks for approval of alternatives) | Bun + Hono + Prisma + Postgres + Redis/BullMQ + Vite React | Phase 0 |
+| Q-03 | Custom lead fields: BP M4 lists them as optional V1 fields, BP §23 lists them as V2 | V1 stores `custom` JSON from integrations and shows it read-only; no field builder until V2 | Phase 2 |
+| Q-04 | CSV **import** of existing leads (not in BP §2.1, but most new customers need it) | Simple owner-only import ≤ 5,000 rows: upload → row-by-row preview with errors and duplicates → save or discard; if time allows in Phase 8, else V1.1 | Phase 5 |
+| Q-05 | Start Meta Business Verification now? Direct Meta in V1 or V1.1? | Bridge in V1, direct in V1.1; verification started in Phase 0 | Phase 0 |
+| Q-06 | Plans, prices, limits, trial length, grace policy | 14-day trial, 7-day grace, 30-day read-only, then suspend (docs/13) | Phase 9 |
+| Q-07 | Email provider | Resend | Phase 1 |
+| Q-08 | Do managers see unassigned leads? | Yes, so they can assign them | Phase 2 |
+| Q-09 | Retention periods | docs/03 §5 | Phase 8 |
+| Q-10 | Legal review (DPDP Act/Rules, ToS, DPA, privacy policy) | Engage counsel during Phase 7 | Phase 9 |
+| Q-11 | GST invoicing approach | Ask the accountant: Razorpay invoices vs our own numbering | Phase 9 |
+| Q-12 | Lead number format | `C72-LEAD-000001` per business | Phase 2 |
+| Q-13 | MFA mandatory for owners? | Optional, each business can enforce it; mandatory for Click 72 staff | Phase 1 |
+| Q-14 | Conversion-rate denominator (BP M3 asks for it to be documented) | Leads created in range, excluding Lost-Duplicate and Lost-Invalid (docs/01 §6) | Phase 5 |
+| Q-15 | Repeat enquiry on a Won/Lost lead: reopen automatically? | No — add a note; each business can switch auto-reopen on | Phase 3 |
+| Q-16 | Who approves Click 72 support access to a business? | The business owner; emergency self-approval notifies the owner at once | Phase 7 |
+| Q-17 | Error tracking: Sentry, or Grafana logs only? | Sentry free tier for frontend + backend exceptions, Grafana for logs/metrics | Phase 0 |
+| Q-19 | Distributed tracing (OpenTelemetry) on the webhook → worker → lead flow? | Decide in Phase 6; request ids in logs may be enough | Phase 6 |
+| Q-20 | Make the customer app installable on phones (web app manifest + icons, no offline sync)? | Product call for Click 72; cheap to add in Phase 8 | Phase 8 |
+| Q-18 | Point-in-time recovery: nightly backups meet BP's RPO 24 h; add continuous WAL archiving (RPO minutes)? | Nightly encrypted dumps at launch; add WAL-G before commercial launch | Phase 8 |
+
+## Blueprint deviations
+| BP ref | Blueprint says | We do | Why | Approved? |
+|---|---|---|---|---|
+| §5.1, §6.1 | Next.js; Node.js + NestJS/Express | Vite + React; Bun + Hono | D-001, D-002, D-011 | Q-02 |
+| §10 | "Overdue" as a follow-up status | Derived `isOverdue` | D-013 | Q-02 |
+| §7.1 | 15 tables | Adds teams, team_members, invitations, lead_enquiries, lost_reasons, tenant_counters, reminders, idempotency_keys, exports, support_grants, platform_admins, plans, payments | Needed to meet the Blueprint's own functional rules | Q-02 |
+| §12 | Hosting: AWS or another approved provider | VPS with Docker Compose first | Cost (BP §22 ₹2,100–5,000/month) and team experience | Q-01 |
+
+## Session notes
+### 2026-12-02
+- Read the Blueprint end to end; wrote the first plan and docs.
+- Moved the plan onto the team's usual way of working: plan + history files, feature modules, error envelope, env parser, sessions, queue-after-commit, real-DB tests, OpenAPI → frontend types, VPS + Caddy deploy.
+- Added the no-caching rule (backendPlan §3.3 rule 13, D-019). Logged CSV import, tracing and an installable app as open questions (Q-04, Q-19, Q-20) instead of adding them to scope.

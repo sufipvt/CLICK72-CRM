@@ -1,0 +1,52 @@
+model Integration {
+  id                    String    @id @db.Uuid
+  tenantId              String    @map("tenant_id") @db.Uuid
+  provider              String
+  name                  String
+  publicKey             String    @unique @map("public_key")
+  secret                String?
+  credentials           String?
+  credentialsKeyVersion Int?      @map("credentials_key_version")
+  externalAccountId     String?   @map("external_account_id")
+  config                Json      @default("{}")
+  connectionStatus      String    @default("active") @map("connection_status")
+  lastEventAt           DateTime? @map("last_event_at") @db.Timestamptz
+  lastSuccessAt         DateTime? @map("last_success_at") @db.Timestamptz
+  lastErrorAt           DateTime? @map("last_error_at") @db.Timestamptz
+  lastErrorCode         String?   @map("last_error_code")
+  consecutiveFailures   Int       @default(0) @map("consecutive_failures")
+  tokenExpiresAt        DateTime? @map("token_expires_at") @db.Timestamptz
+  createdBy             String    @map("created_by") @db.Uuid
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  webhookEvents WebhookEvent[]
+
+  @@unique([tenantId, id])
+  @@map("integrations")
+}
+
+model WebhookEvent {
+  id               String    @id @db.Uuid
+  tenantId         String?   @map("tenant_id") @db.Uuid
+  integrationId    String?   @map("integration_id") @db.Uuid
+  provider         String
+  externalEventId  String    @map("external_event_id")
+  eventType        String    @map("event_type")
+  payload          String?
+  payloadSha256    String    @map("payload_sha256")
+  signatureValid   Boolean   @map("signature_valid")
+  processingStatus String    @default("received") @map("processing_status")
+  attempts         Int       @default(0)
+  errorCode        String?   @map("error_code")
+  errorDetail      String?   @map("error_detail")
+  leadId           String?   @map("lead_id") @db.Uuid
+  receivedAt       DateTime  @default(now()) @map("received_at") @db.Timestamptz
+  processedAt      DateTime? @map("processed_at") @db.Timestamptz
+
+  integration Integration? @relation(fields: [integrationId], references: [id], onDelete: Restrict)
+
+  @@unique([provider, integrationId, externalEventId])
+  @@map("webhook_events")
+}

@@ -1,0 +1,158 @@
+model LeadSource {
+  id               String  @id @db.Uuid
+  tenantId         String  @map("tenant_id") @db.Uuid
+  name             String
+  type             String
+  status           String  @default("active")
+  autoAssignMode   String  @default("none") @map("auto_assign_mode")
+  autoAssignTeamId String? @map("auto_assign_team_id") @db.Uuid
+  autoAssignUserId String? @map("auto_assign_user_id") @db.Uuid
+
+  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  leads     Lead[]
+  enquiries LeadEnquiry[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("lead_sources")
+}
+
+model LostReason {
+  id           String  @id @db.Uuid
+  tenantId     String  @map("tenant_id") @db.Uuid
+  label        String
+  requiresNote Boolean @default(false) @map("requires_note")
+  isActive     Boolean @default(true) @map("is_active")
+  sortOrder    Int     @default(0) @map("sort_order")
+  isSystemKey  String? @map("is_system_key")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  leads  Lead[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, label])
+  @@map("lost_reasons")
+}
+
+model Lead {
+  id                 String    @id @db.Uuid
+  tenantId           String    @map("tenant_id") @db.Uuid
+  leadNumber         BigInt    @map("lead_number")
+  customerName       String    @map("customer_name")
+  phoneRaw           String    @map("phone_raw")
+  normalisedPhone    String?   @map("normalised_phone")
+  phoneValid         Boolean   @default(true) @map("phone_valid")
+  altPhoneRaw        String?   @map("alt_phone_raw")
+  altNormalisedPhone String?   @map("alt_normalised_phone")
+  email              String?   @db.Citext
+  city               String?
+  state              String?
+  interestedIn       String?   @map("interested_in")
+  campaignName       String?   @map("campaign_name")
+  adName             String?   @map("ad_name")
+  formName           String?   @map("form_name")
+  message            String?
+  custom             Json      @default("{}")
+  sourceId           String    @map("source_id") @db.Uuid
+  status             String    @default("new")
+  lostReasonId       String?   @map("lost_reason_id") @db.Uuid
+  lostNote           String?   @map("lost_note")
+  assignedUserId     String?   @map("assigned_user_id") @db.Uuid
+  wonAt              DateTime? @map("won_at") @db.Timestamptz
+  wonByUserId        String?   @map("won_by_user_id") @db.Uuid
+  lostAt             DateTime? @map("lost_at") @db.Timestamptz
+  statusChangedAt    DateTime? @map("status_changed_at") @db.Timestamptz
+  lastActivityAt     DateTime? @map("last_activity_at") @db.Timestamptz
+  nextFollowUpAt     DateTime? @map("next_follow_up_at") @db.Timestamptz
+  enquiryCount       Int       @default(1) @map("enquiry_count")
+  lastEnquiryAt      DateTime? @map("last_enquiry_at") @db.Timestamptz
+  possibleDuplicate  Boolean   @default(false) @map("possible_duplicate")
+  duplicateOfLeadId  String?   @map("duplicate_of_lead_id") @db.Uuid
+  mergedIntoLeadId   String?   @map("merged_into_lead_id") @db.Uuid
+  externalRef        Json?     @map("external_ref")
+  version            Int       @default(1)
+  createdByUserId    String?   @map("created_by_user_id") @db.Uuid
+  archivedAt         DateTime? @map("archived_at") @db.Timestamptz
+  archivedBy         String?   @map("archived_by") @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  source       LeadSource       @relation(fields: [tenantId, sourceId], references: [tenantId, id], onDelete: Restrict)
+  lostReason   LostReason?      @relation(fields: [tenantId, lostReasonId], references: [tenantId, id], onDelete: Restrict)
+  assignedUser TenantUser?      @relation("LeadAssignee", fields: [tenantId, assignedUserId], references: [tenantId, id], onDelete: Restrict)
+  enquiries    LeadEnquiry[]
+  activities   LeadActivity[]
+  assignments  LeadAssignment[]
+  followUps    FollowUp[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, leadNumber])
+  @@index([tenantId, normalisedPhone])
+  @@index([tenantId, email])
+  @@index([tenantId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([tenantId, status, createdAt(sort: Desc)])
+  @@index([tenantId, assignedUserId, status, nextFollowUpAt])
+  @@index([tenantId, sourceId, createdAt(sort: Desc)])
+  @@index([tenantId, updatedAt(sort: Desc)])
+  @@map("leads")
+}
+
+model LeadEnquiry {
+  id             String   @id @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  leadId         String   @map("lead_id") @db.Uuid
+  sourceId       String   @map("source_id") @db.Uuid
+  webhookEventId String?  @map("webhook_event_id") @db.Uuid
+  campaignName   String?  @map("campaign_name")
+  adName         String?  @map("ad_name")
+  formName       String?  @map("form_name")
+  message        String?
+  utm            Json?
+  receivedAt     DateTime @default(now()) @map("received_at") @db.Timestamptz
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  lead   Lead       @relation(fields: [tenantId, leadId], references: [tenantId, id], onDelete: Restrict)
+  source LeadSource @relation(fields: [tenantId, sourceId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, leadId, receivedAt(sort: Desc)])
+  @@map("lead_enquiries")
+}
+
+model LeadActivity {
+  id                 String   @id @db.Uuid
+  tenantId           String   @map("tenant_id") @db.Uuid
+  leadId             String   @map("lead_id") @db.Uuid
+  type               String
+  callOutcome        String?  @map("call_outcome")
+  remarks            String?
+  data               Json?
+  correctsActivityId String?  @map("corrects_activity_id") @db.Uuid
+  actorUserId        String?  @map("actor_user_id") @db.Uuid
+  actorType          String   @default("user") @map("actor_type")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  lead Lead @relation(fields: [tenantId, leadId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, leadId, createdAt(sort: Desc)])
+  @@index([tenantId, actorUserId, createdAt])
+  @@index([tenantId, type, createdAt])
+  @@map("lead_activities")
+}
+
+model LeadAssignment {
+  id               String   @id @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  leadId           String   @map("lead_id") @db.Uuid
+  previousUserId   String?  @map("previous_user_id") @db.Uuid
+  newUserId        String?  @map("new_user_id") @db.Uuid
+  assignedByUserId String?  @map("assigned_by_user_id") @db.Uuid
+  method           String
+  reason           String?
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  lead Lead @relation(fields: [tenantId, leadId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, leadId, createdAt(sort: Desc)])
+  @@map("lead_assignments")
+}

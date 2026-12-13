@@ -1,0 +1,70 @@
+model FollowUp {
+  id                String    @id @db.Uuid
+  tenantId          String    @map("tenant_id") @db.Uuid
+  leadId            String    @map("lead_id") @db.Uuid
+  assignedUserId    String    @map("assigned_user_id") @db.Uuid
+  type              String
+  scheduledAt       DateTime  @map("scheduled_at") @db.Timestamptz
+  reminderOffsetMin Int?      @map("reminder_offset_min")
+  note              String?
+  status            String    @default("scheduled")
+  completedAt       DateTime? @map("completed_at") @db.Timestamptz
+  completedBy       String?   @map("completed_by") @db.Uuid
+  outcomeActivityId String?   @map("outcome_activity_id") @db.Uuid
+  cancelledAt       DateTime? @map("cancelled_at") @db.Timestamptz
+  cancelReason      String?   @map("cancel_reason")
+  rescheduledToId   String?   @map("rescheduled_to_id") @db.Uuid
+  rescheduledFromId String?   @map("rescheduled_from_id") @db.Uuid
+  createdBy         String    @map("created_by") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant       Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  lead         Lead       @relation(fields: [tenantId, leadId], references: [tenantId, id], onDelete: Restrict)
+  assignedUser TenantUser @relation("FollowUpAssignee", fields: [tenantId, assignedUserId], references: [tenantId, id], onDelete: Restrict)
+  reminders    Reminder[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, assignedUserId, status, scheduledAt])
+  @@index([tenantId, leadId, scheduledAt])
+  @@map("follow_ups")
+}
+
+model Reminder {
+  id              String    @id @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  followUpId      String    @map("follow_up_id") @db.Uuid
+  recipientUserId String    @map("recipient_user_id") @db.Uuid
+  channel         String
+  dueAt           DateTime  @map("due_at") @db.Timestamptz
+  status          String    @default("pending")
+  attempts        Int       @default(0)
+  claimedAt       DateTime? @map("claimed_at") @db.Timestamptz
+  lastError       String?   @map("last_error")
+  nextAttemptAt   DateTime  @map("next_attempt_at") @db.Timestamptz
+  sentAt          DateTime? @map("sent_at") @db.Timestamptz
+  dedupeKey       String    @unique @map("dedupe_key")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  followUp FollowUp @relation(fields: [tenantId, followUpId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([status, nextAttemptAt])
+  @@map("reminders")
+}
+
+model Notification {
+  id        String    @id @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  type      String
+  title     String
+  body      String
+  link      String?
+  leadId    String?   @map("lead_id") @db.Uuid
+  readAt    DateTime? @map("read_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  dedupeKey String?   @unique @map("dedupe_key")
+
+  @@index([tenantId, userId, createdAt(sort: Desc)])
+  @@map("notifications")
+}

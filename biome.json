@@ -1,0 +1,40 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      "backend/src/**",
+      "backend/tests/**",
+      "backend/scripts/**",
+      "frontend/src/**",
+      "admin/src/**",
+      "shared/**",
+      "*.json",
+      "!**/generated",
+      "!docs/openapi.json",
+      "!frontend/src/api/schema.d.ts",
+      "!admin/src/api/schema.d.ts"
+    ]
+  },
+  "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
+  "css": { "parser": { "tailwindDirectives": true } },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "suspicious": { "noConsole": "error" },
+      "security": { "noDangerouslySetInnerHtml": "error" }
+    }
+  },
+  "javascript": { "formatter": { "quoteStyle": "double", "semicolons": "always" } },
+  "overrides": [
+    {
+      "includes": ["backend/scripts/**"],
+      "linter": { "rules": { "suspicious": { "noConsole": "off" } } }
+    },
+    {
+      "includes": ["frontend/src/**", "admin/src/**"],
+      "linter": { "rules": { "correctness": { "useExhaustiveDependencies": "warn" } } }
+    }
+  ]
+}

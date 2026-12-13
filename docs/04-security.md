@@ -1,0 +1,190 @@
+# 04 — Security Design & Checkpoints
+
+BP §8 is mandatory: *security is part of development, not something added after launch.* Baseline: **OWASP Top 10 (2021/2025)** and **OWASP ASVS 4.0 Level 2**. Every control below has an owner module and a test (10-testing). Section 10 is the gate checklist used before each release.
+
+## 1. Threat model (what we defend against)
+
+| # | Threat | Main controls |
+|---|---|---|
+| T1 | Business A reads/writes Business B's data (IDOR, missing filter, bug) | RLS + composite FKs + scope policies + isolation test suite (§3) |
+| T2 | Salesperson reads leads not assigned to them / exports the whole DB | Record scope policies, export permission + limits + audit (§3, §6) |
+| T3 | Account takeover (credential stuffing, brute force, session theft, phishing) | Argon2id, rate limits, lockout, HttpOnly cookies, MFA, session revocation (§2) |
+| T4 | Ex-employee keeps access | Deactivation revokes all sessions immediately (§2.6) |
+| T5 | Forged / replayed webhooks create junk leads or flood the DB | Signatures, timestamps, unique event ids, rate limits, payload validation (§5) |
+| T6 | Integration tokens leaked (DB dump, logs, frontend) | App-level encryption, key separation, redaction, never sent to browser (§8) |
+| T7 | Click 72 staff overreach into customer data | No default access; support grants, time-boxed, approved, audited (§4) |
+| T8 | XSS / CSRF / injection | React escaping, CSP, SameSite + Origin check, parameterised queries, zod (§6) |
+| T9 | Supply-chain (malicious/vulnerable npm package) | Lockfile, `bun audit`/OSV, Renovate, minimal deps, Bun's default of not running dependency install scripts (§9) |
+| T10 | Payment status spoofing | Activate only from verified Razorpay webhook (13-billing) |
+| T11 | Data loss (bad deploy, deletion, outage) | PITR + nightly encrypted dumps + restore drills; soft delete; append-only history (09-infra) |
+| T12 | Developer credential compromise | Individual accounts, 2FA on GitHub/VPS provider/cloud, least privilege, no prod DB access by default (§9) |
+
+## 2. Authentication (BP §8.1, M1)
+
+### 2.1 Passwords
+- Argon2id via `Bun.password` (memory ≥ 19 MiB, t=2). Rehash on login if parameters change.
+- Policy: min 10 chars, max 128, no composition rules; reject the top 100k breached/common passwords (bundled list) and passwords containing the email local-part. (NIST 800-63B)
+- Password change requires current password; revokes all other sessions; emails the user.
+
+### 2.2 Sessions (opaque, server-side — D-008)
+- 32 random bytes → base64url token in cookie; Postgres `sessions` stores only `HMAC-SHA256(SESSION_PEPPER, token)`, so a leaked sessions table can't be replayed. Stored in Postgres, not Redis, so a Redis restart logs no one out.
+- Cookie `__Host-c72_sid`: `HttpOnly; Secure; SameSite=Lax; Path=/` (no Domain → host-only). Admin app: `__Host-c72_admin_sid`.
+- Idle timeout 12 h (sliding, `last_seen_at` updated at most once per 5 min), absolute 7 days. Admin app: idle 30 min, absolute 12 h.
+- Session id rotated on login, MFA step-up and privilege change. Switching business needs no new session — the business is in the URL (D-005).
+- Profile → *Active sessions* list with "sign out other devices".
+
+### 2.3 Login protection (brute force & credential stuffing)
+- Per account+IP: 5 failures / 15 min → 15-min cooldown for that pair.
+- Per account (any IP): 10 failures / hour → account `locked_until` +1 h, email to the user with reset link.
+- Per IP: 30 login attempts / 15 min (all accounts).
+- Same generic error for wrong email/password/locked: *"Email or password is incorrect."* Constant-time path (hash a dummy password when the user doesn't exist).
+- Every failure → `audit_logs` `auth.login_failed` (email hashed, IP).
+- Optional: Cloudflare Turnstile shown after 3 failures from an IP.
+
+### 2.4 Password reset & email verification
+- `POST /auth/forgot-password` always returns 202 with the same body (no account enumeration, BP M1).
+- Token 32 random bytes, stored hashed, 30 min, single use, invalidates older tokens; reset revokes all sessions.
+- Rate limit: 3 reset emails / email / hour; 10 / IP / hour.
+- Registration with an existing email returns the same "check your inbox" response and emails the owner of that address instead.
+
+### 2.5 MFA (BP §3.1, §8.1)
+- TOTP (RFC 6238, 30 s, ±1 step), secret encrypted at rest; 10 recovery codes hashed with Argon2.
+- **Mandatory** for platform admins. Owners: optional by default, tenant setting `mfa_required` forces all members. Step-up MFA (re-enter code) for: export > 1,000 rows, integration connect/disconnect, role changes, billing changes, owner transfer.
+
+### 2.6 Deactivation & revocation (BP §8.7)
+- Deactivate member → in one transaction: `tenant_users.status='deactivated'`, revoke that user's sessions **whose active tenant is this tenant**, cancel their pending reminders, hand over open leads/follow-ups (01-scope §5.5), audit.
+- Platform suspension of a tenant → every request for that tenant returns `403 TENANT_SUSPENDED` (checked by `requireTenant` on every request — no caching longer than 30 s).
+- Auth caching: guard may cache session lookup ≤ 30 s **in-process** keyed by token hash; any revoke publishes `NOTIFY session_revoked` to drop caches instantly.
+
+## 3. Authorisation (BP §3.5, §8.2)
+
+Every protected operation answers BP's five questions, in this order, **server-side**:
+
+| # | Question | Where |
+|---|---|---|
+| 1 | Authenticated? | `session` middleware |
+| 2 | Account active? | `session` (user status) + `requireTenant` (membership status, tenant status) |
+| 3 | Belongs to this business? | `requireTenant` — the `{tenantId}` in the URL must match an **active membership** of the logged-in user (D-005); otherwise 404. A tenant id in a body or query is ignored. |
+| 4 | Has the permission? | `requirePermission('<key>')` on the route (deny by default: a route without it or `public()` fails the route-audit test) |
+| 5 | May access this record? | `<Module>Policy` in the service (`scope()` for lists, `assertCan()` for single records) + RLS underneath |
+
+Rules:
+- **Deny by default.** A route registered without `requirePermission(...)` or an explicit `public()` marker fails the route-audit test (it walks `app.routes`).
+- Out-of-scope / cross-tenant ids → **404**, not 403.
+- Bulk operations check **each** id; the response reports per-id results.
+- Never authorise on data the client sent (role, tenant id, owner id) — always re-read from the DB.
+- Hiding a button is UX, not security (BP §3.5, §5.3).
+
+### 3.1 Scope rules (record level)
+| Role | Leads | Follow-ups | Activities | Reports |
+|---|---|---|---|---|
+| Owner | all tenant | all | all | all |
+| Manager | `assigned_user_id ∈ members(managed teams)` ∪ `assigned_user_id IS NULL` | assignee ∈ members(managed teams) | of visible leads | team |
+| Salesperson | `assigned_user_id = me` | `assigned_user_id = me` | of visible leads | own |
+
+Implemented once in `LeadPolicy.scopeWhere(ctx)` and reused by list, search, export, reports, notifications, and any future AI feature.
+
+### 3.2 Tenant-isolation test suite (runs on every PR)
+Seeds tenants A and B with users of every role, then for **every route in the OpenAPI spec** (generated list, so new routes are covered automatically): call as A-owner with B's resource ids → expect 404/403 and no B data in body. Also: salesperson-A1 vs salesperson-A2's lead; manager outside their team; deactivated user's old cookie; suspended tenant. Failing = merge blocked.
+
+## 4. Super Admin & support access (BP §3.1)
+
+- Platform admins are a **separate identity table and app** (`admin.click72.com`); a tenant session can never become a platform session.
+- Default platform view: tenant metadata and **aggregate counts** only (leads count, users count, integration health, subscription). No names/phones/messages.
+- Support access flow: admin requests grant (reason, scope, ≤ 24 h) → tenant owner approves in-app (or, for incidents, a `superadmin` self-approves with mandatory reason and the owner is notified immediately) → while active, admin can open the tenant read-only (or read-write if scoped) → every request audited in tenant `audit_logs` (`actor_type='platform_support'`) and `platform_audit_logs` → auto-expiry.
+- Tenant owners can see all support access to their account in *Settings → Security*.
+- Admin app hardening: MFA mandatory, short sessions, optional IP allow-list, `X-Robots-Tag: noindex`, separate cookie, separate rate limits, no self-registration (admins created by CLI with two-person rule).
+
+## 5. Webhooks & integrations (BP §8.4, §8.5, M9)
+
+| Check | Website / Zapier | Google Ads lead form | Meta Lead Ads | Razorpay |
+|---|---|---|---|---|
+| Endpoint | `/hooks/website/{public_key}` | `/hooks/google/{public_key}` | `/hooks/meta` (app-level) | `/hooks/razorpay` |
+| Authenticity | **HMAC-SHA256** `X-C72-Signature: t=<unix>,v1=<hex>` over `t + "." + rawBody` (preferred) **or** `X-Api-Key` header (for no-code tools that can't sign) | `google_key` field in body == stored secret (constant-time) | `X-Hub-Signature-256` with app secret over raw body | `X-Razorpay-Signature` HMAC with webhook secret |
+| Replay | `t` within ±5 min + event id unique | lead_id unique | leadgen_id unique | event id unique |
+| Idempotency | `Idempotency-Key` header or sha256(body) per integration per 24 h | `UNIQUE(provider, integration_id, external_event_id)` | same | same |
+| Validation | zod: name 1–120, phone required, email format, lengths, unknown fields dropped (or mapped to `custom` per config) | | | |
+| Rate limit | 120 req/min per integration, 600/min per IP | | | |
+| Body limit | 64 KB | 64 KB | 256 KB | 256 KB |
+| Response | `202` fast (store event → enqueue) | `200` | `200` within 5 s | `200` |
+
+- Raw body is captured before JSON parsing for signature checks.
+- Invalid signature → `401`, event stored with `signature_valid=false` and **no payload** (prevents storage abuse), counted for alerting.
+- Never trust webhook data: re-validate, normalise phone, enforce lengths, strip HTML.
+- Meta: we receive only `leadgen_id`; the worker fetches the lead with the page token from Graph API → token never leaves the backend.
+- Tokens & secrets: encrypted with the integration key (§8), decrypted only inside the worker/integration service, never logged, never returned by any API (API returns `has_secret: true`, `secret_last4`). "Rotate key" action available.
+- SSRF: the system **never fetches a user-supplied URL** in V1. Outbound calls go only to an allow-list of hosts (`graph.facebook.com`, email provider, Razorpay, storage) via a wrapped `fetch` with 10 s timeout and `res.ok` check.
+
+## 6. Web & API hardening (BP §8.3, §8.4)
+
+| Risk | Control |
+|---|---|
+| SQL injection | Prisma parameterised queries; `$queryRaw` only with tagged templates (lint bans `$queryRawUnsafe` / `$executeRawUnsafe`); no string-built `ORDER BY` (sort keys mapped from an allow-list) |
+| XSS | React auto-escaping; lint bans `dangerouslySetInnerHTML`; user text rendered as text (line breaks via CSS `white-space: pre-wrap`); CSP `default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'` |
+| CSRF | `SameSite=Lax` cookies + same-origin through Caddy + **Origin check** on every non-GET + required custom header `X-C72-Client: 1` (a cross-site form can't set it) |
+| Clickjacking | `frame-ancestors 'none'`, `X-Frame-Options: DENY` |
+| Transport | HTTPS only, HSTS `max-age=63072000; includeSubDomains; preload` (after verifying all subdomains are HTTPS), TLS 1.2+ |
+| Headers | `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, `Cross-Origin-Opener-Policy: same-origin` |
+| Mass assignment | zod `.strict()` schemas; DTO → explicit field mapping; `tenant_id`, `assigned_user_id`, `status` never taken from generic update bodies |
+| Request size | JSON 100 KB default; webhooks per §5; uploads 1 MB |
+| Rate limits | auth §2.3; authenticated API 300 req/min/user, 1,000/min/tenant; search 60/min/user; export 10/h/user; invites 50/day/tenant |
+| Errors | Error envelope `{ error: { code, message, fields?, requestId } }` (D-007); no stack traces, SQL, or internal ids in prod |
+| File upload (logo) | Allow-list PNG/JPEG/WebP by **magic bytes**, ≤ 1 MB, ≤ 2000×2000, re-encode with `sharp` (strips metadata/payloads), random object key, private bucket, served via short-lived signed URL. SVG not accepted. |
+| CSV export injection | Prefix `'` on cells starting `= + - @ \t \r` |
+| Open redirect | `?next=` only accepts relative paths matching an allow-list |
+| Enumeration | Generic responses on register/forgot; uniform timing; 404 for out-of-scope |
+| CORS | Closed on the API; the apps reach it same-origin through Caddy |
+| API versioning | `/api/v1`; breaking changes → `/v2` |
+| Idempotency | `Idempotency-Key` honoured on POST lead/activity/follow-up/assign/export (24 h) |
+
+## 7. Rate limiting implementation
+- Small in-repo Hono middleware: Redis fixed-window counter (one Lua script: `INCR`, `EXPIRE` on first hit, return count + TTL), shared by all API instances; sets `ratelimit-*` headers. **Fails open** if Redis is unreachable (logged), so a cache outage can't take the CRM down — login brute-force protection still holds because lockout counters live in Postgres (D-010).
+- Keys: IP (from trusted proxy header — configure `trust proxy` for exactly the platform's proxy hop count), user id, tenant id, integration id.
+- `429` with `Retry-After`.
+
+## 8. Data protection (BP §8.6)
+
+- **In transit:** TLS everywhere, including API ↔ DB (`sslmode=verify-full` where supported) and worker ↔ providers.
+- **At rest:** provider disk encryption (DB, backups, bucket). **Application-level AES-256-GCM** (envelope pattern) for: integration credentials/secrets, MFA secrets, `webhook_events.payload`. Key: `C72_DATA_KEY_V{n}` (32 bytes, base64) in the secret manager; ciphertext stores key version → rotation by re-encrypt job. Backups encrypted with a **different** key held by Click 72 owner.
+- **Minimisation:** we collect only BP M4 fields; no Aadhaar/PAN/payment data.
+- **Masking:** platform admin UI shows no lead PII; phones in logs are masked (`+91******3210`); emails hashed in audit logs for failed logins.
+- **Logging redaction (pino `redact`):** `password`, `token`, `authorization`, `cookie`, `set-cookie`, `secret`, `apiKey`, `x-api-key`, `*.phone*`, `*.email`, `payload`, `mfa*`, `google_key`, `access_token`. Sentry `beforeSend` scrubs the same + request bodies off by default.
+- **Network:** DB reachable only from the private network (Docker internal network; no host ports for Postgres/Redis); no public DB endpoint in production; staging DB separate credentials and host.
+- **Environments:** production data never copied to staging/dev. If a bug needs prod data, reproduce with synthetic data; break-glass read uses masked views (`c72_readonly_ops`) and is audited.
+
+## 9. Engineering & supply-chain security (BP §19, §20)
+
+- GitHub org **owned by Click 72**; both developers use individual accounts with 2FA; branch protection on `main` (PR + 1 approving review from the other dev + green CI + linear history; no force-push; admins included).
+- Secrets: never in code (`gitleaks` pre-commit + CI); `.env*` git-ignored; `.env.example` with placeholders only (BP §20 deliverable).
+- CI security jobs: `bun audit`, OSV-Scanner, GitHub CodeQL (JS/TS), Semgrep (OWASP + custom rules: raw SQL, `dangerouslySetInnerHTML`, routes without `requirePermission`), gitleaks, license check (no GPL/AGPL in shipped code without approval), Dependabot/Renovate weekly with grouped minor updates.
+- Bun does not run dependency lifecycle scripts unless listed in `trustedDependencies`; keep that list short and reviewed.
+- Production access: SSH keys for the Click 72 owner + one on-call dev only; deploys through `deploy.sh`; no direct DB console by default (break-glass, logged).
+- Docker/base images (if used): pinned digests, non-root user.
+
+## 10. Security checkpoints (gates)
+
+| Gate | When | Must pass |
+|---|---|---|
+| **G0 — Design** | Before coding a module | Data touched + PII listed; permission keys + scope rules defined in 01-scope; threats noted; reviewed by the other dev |
+| **G1 — Every PR** | PR template checklist (`.github/pull_request_template.md`) | Permission decorator on new routes · scope policy used · zod `.strict()` · no secrets/PII in logs · audit entry for sensitive actions · isolation suite green · tests added · docs updated |
+| **G2 — Every sprint end** | Weekly | Dependency scan clean of high/critical · OWASP ZAP baseline scan against staging · review of `audit_logs` anomalies · Sentry new-issue triage |
+| **G3 — Before internal launch** | During Phase 8, before go-live (backendPlan §8) | Full docs/10 §3 security checklist pass · role-by-role manual test (owner/manager/salesperson/super admin) · backup **restore drill done** · monitoring/alerts live · secrets rotated from dev values · ASVS L2 self-assessment sheet complete |
+| **G4 — Before commercial launch** | Before first paying external customer | **Independent penetration test** (BP §8.9) with all critical/high fixed and retested · privacy policy, terms, DPA live (12-privacy) · incident response runbook rehearsed · billing webhooks verified in live mode |
+| **G5 — Ongoing** | Monthly / quarterly | Monthly: dependency updates, access review (who has prod), restore drill (quarterly minimum) · Quarterly: key rotation review, ZAP full scan, review of support grants |
+
+## 11. Audit logging (BP §8.8)
+
+Events (all with actor, tenant, IP, request id, safe metadata):
+`auth.login_succeeded` (admins + first login from new device) · `auth.login_failed` · `auth.locked` · `auth.password_changed` · `auth.password_reset_requested/completed` · `auth.mfa_enabled/disabled` · `session.revoked` · `user.invited` · `user.joined` · `user.role_changed` · `user.deactivated/reactivated` · `team.*` · `lead.created` · `lead.updated` (field names only) · `lead.status_changed` · `lead.assigned/reassigned/bulk_assigned` · `lead.archived/restored/merged` · `lead.duplicate_forced` · `export.leads` · `integration.connected/disconnected/key_rotated/paused` · `settings.updated` · `subscription.*` · `support.grant_requested/approved/used/expired` · `platform.*`.
+
+Append-only at DB level (§4 of 03-data-model). Owners can view and filter the tenant audit log; nobody can edit or delete it.
+
+## 12. Incident response (summary — runbook in `infra/runbooks/incident.md`)
+
+1. Detect (Sentry alert, uptime, anomaly in failed logins / webhook rejects, customer report).
+2. Triage severity (S1 data exposure / S2 outage / S3 degraded).
+3. Contain: revoke sessions / rotate keys / disable integration / put tenant read-only / maintenance mode flag.
+4. Preserve evidence (logs, audit rows, DB snapshot).
+5. Fix, deploy, verify.
+6. Notify: Click 72 owner immediately; affected businesses and, where DPDP requires, the Data Protection Board and data principals within the legally required timelines (12-privacy §5).
+7. Post-incident review within 5 working days; record in `docs/incidents/`.

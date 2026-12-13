@@ -1,0 +1,48 @@
+model AuditLog {
+  id                   String   @id @db.Uuid
+  tenantId             String?  @map("tenant_id") @db.Uuid
+  actorType            String   @map("actor_type")
+  actorUserId          String?  @map("actor_user_id") @db.Uuid
+  actorPlatformAdminId String?  @map("actor_platform_admin_id") @db.Uuid
+  action               String
+  entityType           String   @map("entity_type")
+  entityId             String?  @map("entity_id")
+  ip                   String?  @db.Inet
+  userAgent            String?  @map("user_agent")
+  requestId            String?  @map("request_id")
+  metadata             Json     @default("{}")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@index([tenantId, entityType, entityId])
+  @@map("audit_logs")
+}
+
+model IdempotencyKey {
+  tenantId       String   @map("tenant_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  key            String
+  requestHash    String   @map("request_hash")
+  responseStatus Int      @map("response_status")
+  responseBody   Json     @map("response_body")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@id([tenantId, userId, key])
+  @@map("idempotency_keys")
+}
+
+model Export {
+  id          String    @id @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  requestedBy String    @map("requested_by") @db.Uuid
+  filter      Json      @default("{}")
+  rowCount    Int?      @map("row_count")
+  status      String    @default("pending")
+  objectKey   String?   @map("object_key")
+  expiresAt   DateTime? @map("expires_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@map("exports")
+}

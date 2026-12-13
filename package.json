@@ -1,0 +1,30 @@
+{
+  "name": "click72-crm",
+  "private": true,
+  "description": "Click 72 CRM: backend (Bun + Hono), frontend and admin (Vite + React), shared helpers. Bun workspaces.",
+  "workspaces": [
+    "backend",
+    "frontend",
+    "admin",
+    "shared"
+  ],
+  "scripts": {
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down",
+    "infra:logs": "docker compose logs -f",
+    "dev:backend": "bun run --cwd backend dev",
+    "dev:worker": "bun run --cwd backend worker:dev",
+    "dev:frontend": "bun run --cwd frontend dev",
+    "dev:admin": "bun run --cwd admin dev",
+    "openapi:export": "bun run --cwd backend openapi:export",
+    "gen:api": "bun run openapi:export && bun run --cwd frontend gen:api && bun run --cwd admin gen:api",
+    "check": "biome check . && bun run --filter '*' typecheck",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.2.0",
+    "@types/bun": "^1.4.5",
+    "typescript": "^5.8.3",
+    "zod": "^4.0.0"
+  }
+}

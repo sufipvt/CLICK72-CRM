@@ -1,0 +1,92 @@
+model PlatformAdmin {
+  id           String    @id @db.Uuid
+  email        String    @unique @db.Citext
+  name         String
+  passwordHash String    @map("password_hash")
+  mfaSecret    String    @map("mfa_secret")
+  role         String
+  status       String    @default("active")
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  sessions      PlatformSession[]
+  supportGrants SupportGrant[]
+  auditLogs     PlatformAuditLog[]
+
+  @@map("platform_admins")
+}
+
+model PlatformSession {
+  id                String    @id @db.Uuid
+  platformAdminId   String    @map("platform_admin_id") @db.Uuid
+  tokenHash         Bytes     @unique @map("token_hash")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  lastSeenAt        DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz
+  idleExpiresAt     DateTime  @map("idle_expires_at") @db.Timestamptz
+  absoluteExpiresAt DateTime  @map("absolute_expires_at") @db.Timestamptz
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz
+  revokeReason      String?   @map("revoke_reason")
+  ip                String?   @db.Inet
+  userAgent         String?   @map("user_agent")
+  mfaVerifiedAt     DateTime? @map("mfa_verified_at") @db.Timestamptz
+
+  platformAdmin PlatformAdmin @relation(fields: [platformAdminId], references: [id], onDelete: Restrict)
+
+  @@map("platform_sessions")
+}
+
+model SupportGrant {
+  id               String    @id @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  platformAdminId  String    @map("platform_admin_id") @db.Uuid
+  reason           String
+  scope            String
+  requestedAt      DateTime  @default(now()) @map("requested_at") @db.Timestamptz
+  approvedByUserId String?   @map("approved_by_user_id") @db.Uuid
+  approvedAt       DateTime? @map("approved_at") @db.Timestamptz
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  platformAdmin PlatformAdmin @relation(fields: [platformAdminId], references: [id], onDelete: Restrict)
+
+  @@map("support_grants")
+}
+
+model Announcement {
+  id        String    @id @db.Uuid
+  title     String
+  body      String
+  isActive  Boolean   @default(true) @map("is_active")
+  startsAt  DateTime  @map("starts_at") @db.Timestamptz
+  endsAt    DateTime? @map("ends_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("announcements")
+}
+
+model FeatureFlag {
+  key         String   @id
+  description String?
+  enabled     Boolean  @default(false)
+  tenantIds   String[] @default([]) @map("tenant_ids") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("feature_flags")
+}
+
+model PlatformAuditLog {
+  id              String   @id @db.Uuid
+  platformAdminId String   @map("platform_admin_id") @db.Uuid
+  action          String
+  targetType      String   @map("target_type")
+  targetId        String?  @map("target_id")
+  metadata        Json     @default("{}")
+  ip              String?  @db.Inet
+  requestId       String?  @map("request_id")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  platformAdmin PlatformAdmin @relation(fields: [platformAdminId], references: [id], onDelete: Restrict)
+
+  @@map("platform_audit_logs")
+}
