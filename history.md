@@ -46,6 +46,9 @@ Format: **ID — decision.** *Why.* Status (`Proposed` = our choice, owner may o
 
 - **D-021 — CORS stays closed; CSRF is the `X-C72-Client: 1` header plus an Origin allow-list on every write.** The handbook (§11) describes a CORS allow-list with credentials and the header value `web`; this repo keeps D-008 instead: the apps reach the API same-origin through Caddy (and Vite's dev proxy), so the API sends no `Access-Control-*` headers at all, and the browser therefore never lets another site send the custom header or read a response. `middleware/csrf.ts` rejects any POST/PUT/PATCH/DELETE under `/api/*` without `X-C72-Client: 1`, or whose `Origin` (when sent) is not in `APP_ORIGINS`, with 403 `FORBIDDEN`. `/api/v1/hooks/*` is exempt: webhooks prove themselves by signature (docs/04 §5). Login and register are covered too, which stops login CSRF. *Accepted (owner, backend review).*
 
+### Team workflow (2026-12-16)
+- **D-022 — One rules file for every agent: `AGENTS.md` at the root; `CLAUDE.md` only imports it; frontend-only rules live in `.agents/rules/`; work is tracked step by step in `STEPS.md` with one prompt per step in `docs/prompts/`.** Two people work with two different agents (owner: Claude Code; frontend developer: Antigravity with Gemini). Antigravity reads `AGENTS.md` and `.agents/rules/*.md` from the workspace; Claude Code reads `CLAUDE.md`, which pulls in `AGENTS.md` with `@AGENTS.md`. One file means the two agents never follow different rules. `STEPS.md` replaces the "each phase on the owner's go-ahead" wording of R-1/R-2 for day-to-day work: the plan is approved, and each step runs on its own branch and pull request, backend first, then the frontend step built against the merged `docs/openapi.json`. Every pull request is reviewed by the owner (R-7 as practised by this two-person team). *Accepted (owner).*
+
 ### Earlier ideas that were replaced (kept for the record)
 - pg-boss queue → D-003. NestJS → D-002. Next.js with rewrites → D-011 + Caddy (D-008). RFC 9457 errors → D-007. Session-held active tenant → D-005. Separate ADR files → this log.
 
@@ -83,6 +86,7 @@ Format: **ID — decision.** *Why.* Status (`Proposed` = our choice, owner may o
 
 ## Session notes
 ### 2026-12-16
+- Shared rules setup (D-022): `CLAUDE.md` → `AGENTS.md`, `.agents/rules/frontend-workflow.md`, `STEPS.md`, `docs/prompts/`, CODEOWNERS set to the owner.
 - Team roles: the owner builds and reviews the backend (with Claude); the frontend developer builds the frontend (Antigravity with Gemini) from prompts written against the finished backend API.
 - CSRF guard and closed CORS (D-021).
 - Phase 0 hardening (D-020): no role passwords in migrations, real client IP for rate limits, `prisma.config.ts` loads `backend/.env`, HSTS in production, 1 MB body limit enforced, top-level email/phone redacted in logs.
