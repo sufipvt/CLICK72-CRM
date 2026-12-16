@@ -16,8 +16,9 @@ Lead management & follow-up CRM for small and medium businesses — a multi-busi
 ## Start here
 1. [`backendPlan.md`](backendPlan.md) — scope, stack, architecture, cross-cutting rules, phases with "Done when"
 2. [`history.md`](history.md) — working rules, every decision with its reason, open questions for Click 72
-3. [`CLAUDE.md`](CLAUDE.md) — rules for developers and Claude in this repo
-4. [`docs/`](docs) — detailed specs (product scope, architecture, data model, security, API, jobs, integrations, capacity, ops, testing, roadmap, privacy, billing, acceptance checklist)
+3. [`AGENTS.md`](AGENTS.md) — rules for developers and AI agents (Claude Code reads it through `CLAUDE.md`, Antigravity reads it directly)
+4. [`STEPS.md`](STEPS.md) — the build steps, who owns each one and its status
+5. [`docs/`](docs) — detailed specs (product scope, architecture, data model, security, API, jobs, integrations, capacity, ops, testing, roadmap, privacy, billing, acceptance checklist)
 
 ## At a glance
 - **Hosts:** `app.click72.com` (customers) · `admin.click72.com` (Click 72) · `api.click72.com` (webhooks)
