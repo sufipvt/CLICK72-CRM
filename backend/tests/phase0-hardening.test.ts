@@ -52,7 +52,11 @@ describe("request body limit", () => {
   });
 
   test("lets a small body through to routing", async () => {
-    const res = await app.request("/api/v1/anything", { method: "POST", body: "{}" });
+    const res = await app.request("/api/v1/anything", {
+      method: "POST",
+      headers: { "X-C72-Client": "1" },
+      body: "{}",
+    });
     expect(res.status).toBe(404);
   });
 });
