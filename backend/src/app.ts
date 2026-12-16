@@ -4,6 +4,7 @@ import { env } from "./config/env";
 import { db } from "./lib/db";
 import { AppError, errorResponses } from "./lib/errors";
 import { pingRedis } from "./lib/redis";
+import { csrfMiddleware } from "./middleware/csrf";
 import { handleError, handleNotFound, zodValidationHook } from "./middleware/error-handler";
 import { rateLimitMiddleware } from "./middleware/rate-limit";
 import { type AppVariables, requestIdMiddleware } from "./middleware/request-id";
@@ -40,6 +41,9 @@ app.use(
     },
   }),
 );
+
+// D-008 / D-021: writes must come from our own frontends. CORS stays closed: no Access-Control-* headers.
+app.use("/api/*", csrfMiddleware());
 
 app.onError(handleError);
 app.notFound(handleNotFound);

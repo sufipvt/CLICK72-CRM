@@ -91,7 +91,7 @@ docs/                       specs + openapi.json (generated)
 
 ### Security hygiene
 - No `$queryRawUnsafe` / `$executeRawUnsafe`; raw SQL only as tagged templates. Sort/filter fields from allow-lists.
-- Sessions: opaque token in `__Host-c72_sid`; only its peppered hash in Postgres. Writes need `X-C72-Client: 1` + allowed `Origin`.
+- Sessions: opaque token in `__Host-c72_sid`; only its peppered hash in Postgres. Writes need `X-C72-Client: 1`, and an `Origin` (when sent) from `APP_ORIGINS` (`middleware/csrf.ts`); webhooks under `/api/v1/hooks/` are exempt. No CORS headers, ever (D-021).
 - Never log passwords, tokens, cookies, secrets, webhook payloads, full phones or emails; use the pino logger (redaction configured), never `console.log` in committed code. No request bodies logged for auth, leads, hooks.
 - Secrets only via env, added to `config/env.ts` and `.env.example` together. Never commit `.env*` except examples. Migrations never contain passwords (D-020).
 - Client IP only through `clientIp(c)` (`lib/client-ip.ts`); never read `X-Forwarded-For` directly (D-020).
