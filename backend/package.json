@@ -7,11 +7,12 @@
     "typecheck": "tsc --noEmit",
     "test": "bun run scripts/prepare-test-db.ts && bun test",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy",
+    "db:migrate": "prisma migrate dev && bun run scripts/set-role-passwords.ts",
+    "db:deploy": "prisma migrate deploy && bun run scripts/set-role-passwords.ts",
     "db:seed": "bun run scripts/seed.ts",
     "db:lint-rls": "bun run scripts/lint-rls.ts",
-    "openapi:export": "bun run scripts/export-openapi.ts"
+    "openapi:export": "bun run scripts/export-openapi.ts",
+    "db:role-passwords": "bun run scripts/set-role-passwords.ts"
   },
   "dependencies": {
     "@click72/shared": "workspace:*",

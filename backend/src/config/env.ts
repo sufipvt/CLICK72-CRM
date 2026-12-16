@@ -26,6 +26,8 @@ const envSchema = z.object({
     .pipe(z.array(z.string().url()).min(1)),
   PUBLIC_APP_URL: z.string().url().default("http://localhost:5173"),
   MAX_BODY_BYTES: z.coerce.number().int().positive().default(1_048_576),
+  // Proxies in front of the API that append to X-Forwarded-For (Caddy = 1). 0 = use the socket address (D-020).
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
 
   // Database URLs (c72_app primary; worker/platform optional in single-role setups)
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required (c72_app role)"),

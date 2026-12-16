@@ -2,7 +2,7 @@
 
 Lead management & follow-up CRM for small and medium businesses — a multi-business SaaS owned by Click 72.
 
-> **Status:** Planning. Waiting for Click 72 to approve [`backendPlan.md`](backendPlan.md) and answer the open questions in [`history.md`](history.md). No code until then.
+> **Status:** Phase 0 (foundation) in progress. Backend: owner + Claude. Frontend: built against the finished backend API. Decisions and open questions: [`history.md`](history.md).
 
 | Part | Stack |
 | --- | --- |
@@ -30,7 +30,7 @@ cp .env.example .env                  # docker compose values
 cp backend/.env.example backend/.env  # make DATABASE_URL / REDIS_URL passwords match .env
 bun install
 bun run infra:up                      # Postgres 5435, Redis 6382, Mailpit 8025
-bun run --cwd backend db:migrate
+bun run --cwd backend db:migrate      # applies migrations, then sets the c72_* role passwords from backend/.env (D-020)
 bun run dev:backend                   # http://localhost:4000 (docs at /openapi)
 bun run dev:worker
 bun run dev:frontend                  # http://localhost:5173

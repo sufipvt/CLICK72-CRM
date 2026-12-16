@@ -93,7 +93,8 @@ docs/                       specs + openapi.json (generated)
 - No `$queryRawUnsafe` / `$executeRawUnsafe`; raw SQL only as tagged templates. Sort/filter fields from allow-lists.
 - Sessions: opaque token in `__Host-c72_sid`; only its peppered hash in Postgres. Writes need `X-C72-Client: 1` + allowed `Origin`.
 - Never log passwords, tokens, cookies, secrets, webhook payloads, full phones or emails; use the pino logger (redaction configured), never `console.log` in committed code. No request bodies logged for auth, leads, hooks.
-- Secrets only via env, added to `config/env.ts` and `.env.example` together. Never commit `.env*` except examples.
+- Secrets only via env, added to `config/env.ts` and `.env.example` together. Never commit `.env*` except examples. Migrations never contain passwords (D-020).
+- Client IP only through `clientIp(c)` (`lib/client-ip.ts`); never read `X-Forwarded-For` directly (D-020).
 - Webhooks: verify signature/key on the **raw body** in constant time before parsing; dedupe by external event id; respond fast; process in the worker.
 - Outbound HTTP: allow-listed hosts, 10 s timeout, check `res.ok`. Never fetch a user-supplied URL.
 - Frontend: no `dangerouslySetInnerHTML`, no tokens in localStorage, nothing secret in `VITE_*` variables.
@@ -115,7 +116,8 @@ bun run dev:backend              # API on http://localhost:4000 (docs at /openap
 bun run dev:worker               # BullMQ workers
 bun run dev:frontend             # app on http://localhost:5173
 bun run dev:admin                # admin on http://localhost:5174
-bun run --cwd backend db:generate | db:migrate | db:deploy | db:seed | db:lint-rls
+bun run --cwd backend db:generate | db:migrate | db:deploy | db:role-passwords | db:lint-rls
+                                 # db:migrate/db:deploy also set c72_* role passwords from the env (D-020); db:seed lands in step 0.4
 bun run gen:api                  # docs/openapi.json + frontend/admin schema.d.ts
 bun run check                    # biome + tsc in every workspace
 bun run --cwd backend test       # creates/migrates *_test DB, then bun test

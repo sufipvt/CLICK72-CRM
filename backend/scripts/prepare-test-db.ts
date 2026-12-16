@@ -74,4 +74,17 @@ if (proc.exitCode !== 0) {
   process.exit(proc.exitCode || 1);
 }
 
+// D-020: migrations leave the runtime roles without a password; set them from the test URLs.
+const rolePasswords = Bun.spawnSync(["bun", "run", "scripts/set-role-passwords.ts"], {
+  cwd: backendRoot,
+  env: process.env,
+  stdout: "inherit",
+  stderr: "inherit",
+});
+
+if (rolePasswords.exitCode !== 0) {
+  console.error(`Failed to set database role passwords for "${appDbName}".`);
+  process.exit(rolePasswords.exitCode || 1);
+}
+
 console.log(`Test database "${appDbName}" is ready.`);
