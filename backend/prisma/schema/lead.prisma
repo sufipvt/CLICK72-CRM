@@ -95,6 +95,7 @@ model Lead {
   @@index([tenantId, assignedUserId, status, nextFollowUpAt])
   @@index([tenantId, sourceId, createdAt(sort: Desc)])
   @@index([tenantId, updatedAt(sort: Desc)])
+  @@index([customerName(ops: raw("gin_trgm_ops"))], type: Gin, map: "leads_name_trgm_idx")
   @@map("leads")
 }
 
