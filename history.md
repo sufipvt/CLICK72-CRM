@@ -41,6 +41,9 @@ Format: **ID — decision.** *Why.* Status (`Proposed` = our choice, owner may o
 - **D-018 — Shared package `shared/` holds only framework-free code: enums, permission table, limits, error codes, phone/date helpers.** Backend Zod schemas are the API source of truth; the frontend gets types from OpenAPI (`openapi-typescript` + `openapi-fetch`), not by importing backend code. *Proposed.*
 - **D-019 — No caching of private data: every API response is `Cache-Control: no-store`; no Redis/Caddy response cache behind a login.** CRM data is private and changes constantly; a cached response could show stale or another user's data. *Proposed.*
 
+### Phase 0 hardening (2026-12-16)
+- **D-020 — Runtime database roles get their passwords from the environment, never from a migration; the client IP is read from the right of `X-Forwarded-For`, and only behind a trusted proxy.** The init migration created `c72_app`, `c72_worker` and `c72_platform` with the password `devpassword`, so a deploy to staging or production would have created real logins with a password published in the repo. Migration `20261216080000_remove_default_role_passwords` sets them to `PASSWORD NULL`; `bun run --cwd backend db:role-passwords` (run by `db:migrate`, `db:deploy` and the test setup) sets each from the password inside `DATABASE_URL`, `DATABASE_URL_WORKER`, `DATABASE_URL_PLATFORM`. The rate limiter used the left-most `X-Forwarded-For` value, which the client writes, so anyone could dodge per-IP limits; `lib/client-ip.ts` now uses the socket address, or with `TRUST_PROXY_HOPS=1` (behind Caddy) the right-most entry (handbook §11). *Accepted (owner, backend review).*
+
 ### Earlier ideas that were replaced (kept for the record)
 - pg-boss queue → D-003. NestJS → D-002. Next.js with rewrites → D-011 + Caddy (D-008). RFC 9457 errors → D-007. Session-held active tenant → D-005. Separate ADR files → this log.
 
@@ -77,6 +80,10 @@ Format: **ID — decision.** *Why.* Status (`Proposed` = our choice, owner may o
 | §12 | Hosting: AWS or another approved provider | VPS with Docker Compose first | Cost (BP §22 ₹2,100–5,000/month) and team experience | Q-01 |
 
 ## Session notes
+### 2026-12-16
+- Team roles: the owner builds and reviews the backend (with Claude); the frontend developer builds the frontend (Antigravity with Gemini) from prompts written against the finished backend API.
+- Phase 0 hardening (D-020): no role passwords in migrations, real client IP for rate limits, `prisma.config.ts` loads `backend/.env`, HSTS in production, 1 MB body limit enforced, top-level email/phone redacted in logs.
+
 ### 2026-12-02
 - Read the Blueprint end to end; wrote the first plan and docs.
 - Moved the plan onto the team's usual way of working: plan + history files, feature modules, error envelope, env parser, sessions, queue-after-commit, real-DB tests, OpenAPI → frontend types, VPS + Caddy deploy.

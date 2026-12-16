@@ -1,4 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import { bodyLimit } from "hono/body-limit";
 import { env } from "./config/env";
 import { db } from "./lib/db";
 import { AppError, errorResponses } from "./lib/errors";
@@ -29,6 +30,16 @@ app.use("*", requestIdMiddleware);
 app.use("*", securityHeadersMiddleware);
 app.use("*", requestLogMiddleware);
 app.use("/api/*", rateLimitMiddleware({ namespace: "api-global", limit: 300, windowSeconds: 60 }));
+// Handbook §9: request bodies are capped (1 MB default). Checked after the rate limit so floods are counted first.
+app.use(
+  "/api/*",
+  bodyLimit({
+    maxSize: env.MAX_BODY_BYTES,
+    onError: () => {
+      throw AppError.payloadTooLarge(`The request is larger than ${Math.floor(env.MAX_BODY_BYTES / 1024)} KB.`);
+    },
+  }),
+);
 
 app.onError(handleError);
 app.notFound(handleNotFound);

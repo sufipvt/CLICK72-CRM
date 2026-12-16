@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { env } from "../config/env";
+import { clientIp } from "../lib/client-ip";
 import { AppError } from "../lib/errors";
 import { logger } from "../lib/logger";
 import { redis } from "../lib/redis";
@@ -22,15 +23,6 @@ export interface RateLimitOptions {
   keyFn?: (c: Context<{ Variables: AppVariables }>) => string;
 }
 
-function defaultIpKey(c: Context): string {
-  const forwarded = c.req.header("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return c.req.header("x-real-ip") ?? "local";
-}
-
 /**
  * Redis fixed-window rate limiter (D-010).
  * Fails open when Redis is unreachable (logged); login lockout also lives in Postgres.
@@ -44,7 +36,7 @@ export function rateLimitMiddleware(options: RateLimitOptions) {
       return;
     }
 
-    const identity = options.keyFn ? options.keyFn(c) : defaultIpKey(c);
+    const identity = options.keyFn ? options.keyFn(c) : clientIp(c);
     const redisKey = `rl:${options.namespace}:${identity}`;
 
     try {

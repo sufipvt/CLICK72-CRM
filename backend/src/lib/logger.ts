@@ -1,7 +1,7 @@
 import pino from "pino";
 import { env } from "../config/env";
 
-const REDACT_PATHS = [
+export const REDACT_PATHS = [
   "password",
   "passwordHash",
   "currentPassword",
@@ -21,6 +21,10 @@ const REDACT_PATHS = [
   "mfaSecret",
   "mfaCode",
   "mfaRecoveryCodes",
+  "email",
+  "phone",
+  "phoneRaw",
+  "normalisedPhone",
   "*.password",
   "*.passwordHash",
   "*.token",
