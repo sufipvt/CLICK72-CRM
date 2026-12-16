@@ -61,10 +61,11 @@ jobs:
       - name: Lint, format & typecheck
         run: bun run check
 
-      - name: Apply migrations & lint RLS
+      - name: Apply migrations, check schema drift & lint RLS
         run: |
           bun run --cwd backend db:deploy
-          bun run --cwd backend db:lint-rls
+          cd backend && bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema --exit-code
+          cd .. && bun run --cwd backend db:lint-rls
 
       - name: Run backend tests
         run: bun run --cwd backend test
