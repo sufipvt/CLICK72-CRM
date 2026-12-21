@@ -32,15 +32,3 @@ export function constantTimeEqual(a: string, b: string): boolean {
   if (bufA.length !== bufB.length) return false;
   return timingSafeEqual(bufA, bufB);
 }
-
-export async function hashPassword(plain: string): Promise<string> {
-  return Bun.password.hash(plain, {
-    algorithm: "argon2id",
-    memoryCost: 19456,
-    timeCost: 2,
-  });
-}
-
-export async function verifyPassword(plain: string, hash: string): Promise<boolean> {
-  return Bun.password.verify(plain, hash);
-}

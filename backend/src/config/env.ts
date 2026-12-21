@@ -54,6 +54,10 @@ const envSchema = z.object({
   EMAIL_FROM: z.string().min(1).default("Click 72 CRM <no-reply@mail.click72.com>"),
   SMTP_HOST: z.string().default("localhost"),
   SMTP_PORT: z.coerce.number().int().positive().default(1025),
+
+  // Command-line scripts only; the API and worker never read these (D-023)
+  SEED_USER_PASSWORD: z.string().optional(),
+  BOOTSTRAP_ADMIN_PASSWORD: z.string().optional(),
 });
 
 export type Env = Omit<z.infer<typeof envSchema>, "DATABASE_URL_WORKER" | "DATABASE_URL_PLATFORM"> & {

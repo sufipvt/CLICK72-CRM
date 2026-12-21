@@ -95,7 +95,17 @@ Every request made under a grant writes `audit_logs` with `actor_type='platform_
 
 ### 3.2 Membership & permissions (tenant-scoped, RLS)
 
-**`roles`** — id · tenant_id NULL (NULL = system role) · key ('owner','manager','salesperson' or custom) · name · permissions text[] · is_system bool. System roles seeded; custom roles V2.
+**`roles`** — id · tenant_id NULL (NULL = system role) · key ('owner','manager','salesperson' or custom) · name · permissions text[] · is_system bool. Custom roles V2.
+
+The three system roles come from migration `20261222090000_system_roles`, not from a seed, because `c72_app` may not insert a role with `tenant_id NULL` and production needs them too (D-023). Their ids are fixed:
+
+| key | id |
+|---|---|
+| `owner` | `019b0000-0000-7000-8000-000000000001` |
+| `manager` | `019b0000-0000-7000-8000-000000000002` |
+| `salesperson` | `019b0000-0000-7000-8000-000000000003` |
+
+Permissions are a copy of `SYSTEM_ROLE_PERMISSIONS` in `shared/src/permissions.ts`. Changing that table needs a new migration that updates these rows; `backend/tests/system-roles.test.ts` fails until both match.
 
 **`tenant_users`** — membership (BP §7.1 table 3)
 | id · tenant_id · user_id · role_id · status CHECK IN ('invited','active','deactivated') · joined_at · deactivated_at · deactivated_by · display_name · phone **PII** · UNIQUE(tenant_id, user_id) · UNIQUE(tenant_id, id) |
@@ -109,9 +119,9 @@ Trigger: prevent deactivating/demoting the last active owner.
 
 ### 3.3 Leads (RLS)
 
-**`lead_sources`** — id · tenant_id · name · type CHECK IN ('manual','website','google_ads','meta','zapier','import','other') · status ('active','inactive') · auto_assign_mode ('none','round_robin','fixed_user') · auto_assign_team_id · auto_assign_user_id · UNIQUE(tenant_id, name).
+**`lead_sources`** — id · tenant_id · name · type CHECK IN ('manual','website','google_ads','meta','zapier','import','other') · status ('active','inactive') · auto_assign_mode ('none','round_robin','fixed_user') · auto_assign_team_id · auto_assign_user_id · UNIQUE(tenant_id, name). New businesses start with `DEFAULT_LEAD_SOURCES` from `shared/src/defaults.ts`.
 
-**`lost_reasons`** — id · tenant_id · label · requires_note bool · is_active · sort_order · is_system_key text NULL ('duplicate','invalid_enquiry' are used by the conversion formula) · UNIQUE(tenant_id, label).
+**`lost_reasons`** — id · tenant_id · label · requires_note bool · is_active · sort_order · is_system_key text NULL ('duplicate','invalid_enquiry' are used by the conversion formula) · UNIQUE(tenant_id, label). New businesses start with `DEFAULT_LOST_REASONS` from `shared/src/defaults.ts`.
 
 **`tenant_counters`** — tenant_id · key ('lead_number') · value bigint · PK(tenant_id, key). Incremented with `UPDATE … SET value = value + 1 RETURNING value` inside the lead-insert transaction (row lock serialises per tenant, no gaps on rollback is not required).
 

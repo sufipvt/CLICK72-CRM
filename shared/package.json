@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./defaults": "./src/defaults.ts",
     "./enums": "./src/enums.ts",
     "./errors": "./src/errors.ts",
     "./limits": "./src/limits.ts",

@@ -49,6 +49,14 @@ Format: **ID — decision.** *Why.* Status (`Proposed` = our choice, owner may o
 ### Team workflow (2026-12-16)
 - **D-022 — One rules file for every agent: `AGENTS.md` at the root; `CLAUDE.md` only imports it; frontend-only rules live in `.agents/rules/`; work is tracked step by step in `STEPS.md` with one prompt per step in `docs/prompts/`.** Two people work with two different agents (owner: Claude Code; frontend developer: Antigravity with Gemini). Antigravity reads `AGENTS.md` and `.agents/rules/*.md` from the workspace; Claude Code reads `CLAUDE.md`, which pulls in `AGENTS.md` with `@AGENTS.md`. One file means the two agents never follow different rules. `STEPS.md` replaces the "each phase on the owner's go-ahead" wording of R-1/R-2 for day-to-day work: the plan is approved, and each step runs on its own branch and pull request, backend first, then the frontend step built against the merged `docs/openapi.json`. Every pull request is reviewed by the owner (R-7 as practised by this two-person team). *Accepted (owner).*
 
+### Seed, first staff login, image (2026-12-22)
+- **D-023 — System roles come from a migration; new-business defaults live in `shared/`; the seed only runs on local databases; the first super admin is made on the command line; one Dockerfile builds a slim runtime image and a separate `migrate` image.** *Accepted (backend developer).*
+  - **System roles in a migration.** `c72_app` may not insert a role with `tenant_id NULL`, and production needs the three roles as much as a seeded database does. The rows copy `SYSTEM_ROLE_PERMISSIONS`; a test compares them, so a permission change without a migration fails CI.
+  - **Defaults in `shared/src/defaults.ts`.** Registration (Phase 1) and the seed use the same lead sources and lost reasons, so demo businesses match real ones.
+  - **Seed guard.** `db:seed` refuses `NODE_ENV=production` and any database that is not the compose database or named `*_dev` / `*_test`. The check runs before `env.ts` is loaded or a pool is opened. Rows have fixed ids and existing rows are skipped, so a second run changes nothing.
+  - **Bootstrap.** Staff have no sign-up (D-012), so `db:bootstrap-admin` creates the account, encrypted MFA secret and audit row in one transaction. It refuses a second active super admin without `--additional`. The MFA secret is printed once and never logged; on the server the command runs through `docker compose exec`, because container output is shipped to Grafana.
+  - **Image.** The runtime image has production dependencies only. The Prisma CLI is needed only for migrations, so it lives in the `migrate` target. This changes D-015's "same image" for the `migrate` role only. `dotenv` moved from dev to production dependencies because `env.ts` imports it. Migrations never run at container start.
+
 ### Earlier ideas that were replaced (kept for the record)
 - pg-boss queue → D-003. NestJS → D-002. Next.js with rewrites → D-011 + Caddy (D-008). RFC 9457 errors → D-007. Session-held active tenant → D-005. Separate ADR files → this log.
 
@@ -85,6 +93,10 @@ Format: **ID — decision.** *Why.* Status (`Proposed` = our choice, owner may o
 | §12 | Hosting: AWS or another approved provider | VPS with Docker Compose first | Cost (BP §22 ₹2,100–5,000/month) and team experience | Q-01 |
 
 ## Session notes
+### 2026-12-22
+- Step 0.4 (D-023): system roles migration, `shared/src/defaults.ts`, `db:seed`, `db:bootstrap-admin`, `backend/Dockerfile`, Docker build in CI. Password hashing moved from `lib/hash.ts` to `lib/password.ts`, next to the password rules.
+- Test suites share one process and one set of database pools, so none of them may call `closeDb()`; `tests/helpers/test-db.ts` resets the tables and keeps the system roles.
+
 ### 2026-12-16
 - Shared rules setup (D-022): `CLAUDE.md` → `AGENTS.md`, `.agents/rules/frontend-workflow.md`, `STEPS.md`, `docs/prompts/`, CODEOWNERS set to the owner.
 - Team roles: the owner builds and reviews the backend (with Claude); the frontend developer builds the frontend (Antigravity with Gemini) from prompts written against the finished backend API.
