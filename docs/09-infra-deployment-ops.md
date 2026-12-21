@@ -38,12 +38,40 @@ DNS: A records for `app`, `admin`, `api` (and staging names) → the server. Cad
 | `caddy` | caddy:2 | only service with public ports (80/443); serves `frontend/dist` and `admin/dist`; proxies `/api/*`; security headers + CSP for the SPAs; request body cap |
 | `api` | backend image, default command | healthcheck on `/health`; 2 replicas optional for zero-downtime restarts |
 | `worker` | backend image, `bun run src/worker.ts` | no ports, healthcheck off |
-| `migrate` | backend image, `bunx prisma migrate deploy` | runs once per deploy (profile `migrate`), as the migrator DB role |
+| `migrate` | `migrate` target of the same Dockerfile, default command `bun run db:deploy` | runs once per deploy (profile `migrate`), as the migrator DB role; also sets the runtime role passwords (D-020) |
 | `postgres` | postgres:17-alpine | volume `pg_data`; no host port; roles `c72_migrator`, `c72_app`, `c72_worker`, `c72_platform`, `c72_backup` created by `deploy/postgres-init/` |
 | `redis` | redis:7-alpine | `--requirepass`, `--appendonly yes`, `--maxmemory-policy noeviction`; no host port |
 | `alloy` | grafana/alloy (profile `monitoring`) | ships container logs + metrics to Grafana Cloud |
 
 All services: `restart: unless-stopped`, json-file logs capped (10 MB × 5).
+
+#### Backend image (`backend/Dockerfile`, D-023)
+Built from the repo root. One file, two images:
+
+| Image | Build | Contains | Runs |
+|---|---|---|---|
+| API and worker | `docker build -f backend/Dockerfile -t click72-backend .` | production dependencies, `src`, `shared`, the bootstrap script; no Prisma CLI, seed or tests | API by default; worker with `bun run src/worker.ts` and the health check disabled |
+| Migrations | `docker build -f backend/Dockerfile --target migrate -t click72-backend-migrate .` | all dependencies, the Prisma schema and migrations | `bun run db:deploy` once, then exits |
+
+Both run as the non-root user `bun`. **Migrations never run when the API or worker starts:** with two replicas they would race, and the runtime containers would need the migrator password.
+
+#### Migrations and the first staff account
+`deploy/docker-compose.prod.yml` is not created yet; these commands use the service names in the table above.
+
+```bash
+# 1. Once per deploy, before starting the new API and worker
+docker compose -f deploy/docker-compose.prod.yml --profile migrate run --rm migrate
+
+# 2. Once, after the API is up: create the first Click 72 super admin
+docker compose -f deploy/docker-compose.prod.yml exec -it api \
+  bun run scripts/bootstrap-platform-admin.ts --email <staff email> --name "<full name>"
+```
+
+- `-it` gives the script a terminal, so it can ask for the password without showing it.
+- The script prints an `otpauth://` URI **once**. Add it to an authenticator app straight away, then clear the terminal. It holds the MFA secret.
+- Use `exec`, not `run`: what a `run` container prints goes to its Docker log, which Alloy ships to Grafana, so the MFA secret would end up there. `exec` output is not logged.
+- Another super admin needs `--additional`, and a second person present (docs/04 §4).
+- Without a terminal, pass `BOOTSTRAP_ADMIN_PASSWORD` for that one run. Never keep it in `deploy/.env`.
 
 ### 2.2 Server setup (`deploy/scripts/server-setup.sh`, safe to re-run)
 Ubuntu LTS updates, Docker, firewall (SSH, 80, 443 only), fail2ban, unattended security upgrades, `age`, `rclone`, swap, `deploy` user, `/opt/click72`, backup and metrics folders, cron and logrotate files. SSH: keys only, no root login.

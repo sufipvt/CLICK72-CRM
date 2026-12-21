@@ -74,3 +74,8 @@ jobs:
         run: |
           bun run gen:api
           git diff --exit-code docs/openapi.json frontend/src/api/schema.d.ts admin/src/api/schema.d.ts
+
+      - name: Build the backend Docker images (not pushed)
+        run: |
+          docker build -f backend/Dockerfile -t click72-backend .
+          docker build -f backend/Dockerfile --target migrate -t click72-backend-migrate .

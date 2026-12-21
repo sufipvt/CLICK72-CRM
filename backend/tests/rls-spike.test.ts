@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { Client } from "pg";
-import { asPlatform, asWorker, asWorkerGlobal, closeDb, withTenant } from "../src/lib/db";
+import type { Client } from "pg";
+import { asPlatform, asWorker, asWorkerGlobal, withTenant } from "../src/lib/db";
+import { connectAdminClient, resetTestTables, systemRoleId } from "./helpers/test-db";
 
 const tenantA = "0193a000-0000-7000-8000-000000000001";
 const tenantB = "0193a000-0000-7000-8000-000000000002";
@@ -11,7 +12,6 @@ const sourceB = "0193a000-0000-7000-8000-000000000012";
 const leadA = "0193a000-0000-7000-8000-000000000021";
 const leadB = "0193a000-0000-7000-8000-000000000022";
 const actA = "0193a000-0000-7000-8000-000000000031";
-const sysRoleOwner = "0193a000-0000-7000-8000-000000000041";
 const customRoleB = "0193a000-0000-7000-8000-000000000042";
 const followUpA = "0193a000-0000-7000-8000-000000000051";
 const followUpB = "0193a000-0000-7000-8000-000000000052";
@@ -21,45 +21,12 @@ const unresolvedHookId = "0193a000-0000-7000-8000-000000000071";
 const globalAuditId = "0193a000-0000-7000-8000-000000000081";
 
 let adminClient: Client;
-
-function assertTestDatabase(rawUrl: string | undefined, label: string): string {
-  if (!rawUrl) {
-    throw new Error(`${label} is required for tests`);
-  }
-  const dbName = new URL(rawUrl).pathname.replace(/^\//, "");
-  if (!dbName.endsWith("_test")) {
-    throw new Error(`Refusing to run destructive test setup on non-test database "${dbName}" (${label})`);
-  }
-  return rawUrl;
-}
-
-async function resetTestTables(client: Client): Promise<void> {
-  await client.query(`
-    TRUNCATE TABLE
-      reminders,
-      follow_ups,
-      webhook_events,
-      audit_logs,
-      lead_activities,
-      lead_assignments,
-      lead_enquiries,
-      leads,
-      lead_sources,
-      tenant_users,
-      roles,
-      users,
-      tenants
-    RESTART IDENTITY CASCADE
-  `);
-}
+let sysRoleOwner: string;
 
 beforeAll(async () => {
-  assertTestDatabase(process.env.DATABASE_URL, "DATABASE_URL");
-  const migratorUrl = assertTestDatabase(process.env.DATABASE_URL_MIGRATOR, "DATABASE_URL_MIGRATOR");
-
-  adminClient = new Client({ connectionString: migratorUrl });
-  await adminClient.connect();
+  adminClient = await connectAdminClient();
   await resetTestTables(adminClient);
+  sysRoleOwner = await systemRoleId(adminClient, "owner");
 
   await adminClient.query(
     `INSERT INTO users (id, email, name, password_hash, updated_at)
@@ -75,10 +42,8 @@ beforeAll(async () => {
 
   await adminClient.query(
     `INSERT INTO roles (id, tenant_id, key, name, permissions, is_system)
-     VALUES
-       ($1, NULL, 'owner', 'Owner', ARRAY['lead.view']::text[], true),
-       ($2, $3, 'custom_b', 'Custom B', ARRAY['lead.view']::text[], false)`,
-    [sysRoleOwner, customRoleB, tenantB],
+     VALUES ($1, $2, 'custom_b', 'Custom B', ARRAY['lead.view']::text[], false)`,
+    [customRoleB, tenantB],
   );
 
   await adminClient.query(
@@ -143,7 +108,6 @@ afterAll(async () => {
     await resetTestTables(adminClient);
     await adminClient.end();
   }
-  await closeDb();
 });
 
 describe("Phase 0 RLS & Immutability Spike", () => {
@@ -195,7 +159,8 @@ describe("Phase 0 RLS & Immutability Spike", () => {
   test("allows reading system roles (tenant_id IS NULL) while hiding other tenants' roles", async () => {
     await withTenant({ tenantId: tenantA, userId: userA }, async (tx) => {
       const visibleRoles = await tx.role.findMany();
-      expect(visibleRoles.map((r) => r.id)).toEqual([sysRoleOwner]);
+      expect(visibleRoles.map((r) => r.key).sort()).toEqual(["manager", "owner", "salesperson"]);
+      expect(visibleRoles.every((r) => r.tenantId === null)).toBe(true);
     });
 
     await expect(

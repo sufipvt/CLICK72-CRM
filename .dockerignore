@@ -1,0 +1,21 @@
+# Build context for backend/Dockerfile (built from the repo root).
+.git
+.github
+.agents
+**/node_modules
+**/dist
+**/coverage
+**/*.log
+**/.env*
+!**/.env.example
+!**/.env.test.example
+
+docs
+backend/tests
+backend/src/generated
+
+# bun.lock lists these workspaces, so a frozen install needs their package.json and nothing else.
+frontend/*
+!frontend/package.json
+admin/*
+!admin/package.json

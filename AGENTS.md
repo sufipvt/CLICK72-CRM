@@ -134,7 +134,10 @@ bun run dev:worker               # BullMQ workers
 bun run dev:frontend             # app on http://localhost:5173
 bun run dev:admin                # admin on http://localhost:5174
 bun run --cwd backend db:generate | db:migrate | db:deploy | db:role-passwords | db:lint-rls
-                                 # db:migrate/db:deploy also set c72_* role passwords from the env (D-020); db:seed lands in step 0.4
+                                 # db:migrate/db:deploy also set c72_* role passwords from the env (D-020)
+bun run --cwd backend db:seed    # demo businesses, local/test DB only; needs SEED_USER_PASSWORD (D-023)
+bun run --cwd backend db:bootstrap-admin --email <email> --name "<name>"   # Click 72 staff account + MFA secret
+docker build -f backend/Dockerfile -t click72-backend .   # API + worker image; add --target migrate for migrations
 bun run gen:api                  # docs/openapi.json + frontend/admin schema.d.ts
 bun run check                    # biome + tsc in every workspace
 bun run --cwd backend test       # creates/migrates *_test DB, then bun test
