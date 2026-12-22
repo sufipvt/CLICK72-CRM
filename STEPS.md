@@ -9,7 +9,7 @@ One step = one branch = one pull request (AGENTS.md, D-022). Backend steps come 
 | 0.1b | Setup fixes: schema drift, LF endings, CI drift check | backend | backend, root, .github | – | Done | #4 |
 | 0.2 | Shared rules setup: AGENTS.md, STEPS.md, prompts | backend | root, .agents, docs, .github | – | Done | #5 |
 | 0.4 | Seed data, super-admin bootstrap, Dockerfile | backend | backend, shared, docs, root, .github | 0.2 | In review | – |
-| 0.5 | Frontend shells: router, TanStack Query, shadcn/ui, layout at 360 px | frontend | frontend, admin | 0.2 | Ready | – |
+| 0.5 | Frontend shells: router, TanStack Query, shadcn/ui, layout at 360 px | frontend | frontend, admin | 0.2 | In review | – |
 | 1.x | Phase 1: auth, tenancy, roles (split into steps later) | backend | backend | 0.4 | Not started | – |
 
 **Status values:** Not started · Ready · In progress · In review · Done. Change the row in the same pull request as the work.
