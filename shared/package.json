@@ -8,9 +8,13 @@
     "./enums": "./src/enums.ts",
     "./errors": "./src/errors.ts",
     "./limits": "./src/limits.ts",
-    "./permissions": "./src/permissions.ts"
+    "./permissions": "./src/permissions.ts",
+    "./settings": "./src/settings.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.0.0"
   }
 }

@@ -1,10 +1,12 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import { ACCESS_FIELD, ACCESS_LEVELS } from "../../src/middleware/access";
+import { ACCESS_FIELD, isKnownAccess, isTenantAccess } from "../../src/middleware/access";
 
 const METHODS = ["get", "put", "post", "delete", "options", "head", "patch", "trace"] as const;
 
 /** Served but not in the OpenAPI document, and public by design. Keep this list tiny. */
 const UNDOCUMENTED_PUBLIC = new Set(["GET /openapi"]);
+
+export const TENANT_PREFIX = "/api/v1/t/{tenantId}";
 
 /** Any OpenAPIHono app, whatever its Variables: only the route list and the document are read. */
 type AnyApp = Pick<OpenAPIHono, "getOpenAPI31Document"> & { routes: readonly { method: string; path: string }[] };
@@ -22,22 +24,53 @@ export function documentedAccess(app: AnyApp): Map<string, unknown> {
   return out;
 }
 
+export interface DocumentedRoute {
+  method: string;
+  path: string;
+  access: unknown;
+}
+
+/** Documented operations as objects, for suites that call every route. */
+export function documentedRoutes(app: AnyApp): DocumentedRoute[] {
+  return [...documentedAccess(app)].map(([route, access]) => {
+    const [method = "", path = ""] = route.split(" ");
+    return { method, path, access };
+  });
+}
+
+/** Every operation under `/api/v1/t/{tenantId}`, the ones the tenant-isolation suite covers. */
+export function tenantRoutes(app: AnyApp): DocumentedRoute[] {
+  return documentedRoutes(app).filter((r) => r.path === TENANT_PREFIX || r.path.startsWith(`${TENANT_PREFIX}/`));
+}
+
 /**
  * Deny by default (docs/04 §3): every route must declare who may call it. Returns one line per problem:
  * - a documented operation without a known `x-c72-access` marker;
+ * - a business route (`/api/v1/t/{tenantId}`) not marked member/permission, or another route marked so;
  * - a route served by Hono that is not in the OpenAPI document (it would have no marker to check).
  * `app.use(...)` middleware is registered with method ALL and is not a route.
  */
 export function routeAccessProblems(app: AnyApp): string[] {
-  const documented = documentedAccess(app);
   const problems: string[] = [];
 
-  for (const [route, level] of documented) {
-    if (!ACCESS_LEVELS.includes(level as (typeof ACCESS_LEVELS)[number])) {
-      problems.push(`${route} has no access marker (spread access.public() or access.session() into createRoute)`);
+  for (const { method, path, access } of documentedRoutes(app)) {
+    const route = `${method} ${path}`;
+    if (!isKnownAccess(access)) {
+      problems.push(`${route} has no access marker (spread access.public(), access.session(), … into createRoute)`);
+      continue;
+    }
+    const tenantPath = path === TENANT_PREFIX || path.startsWith(`${TENANT_PREFIX}/`);
+    if (tenantPath && !isTenantAccess(access)) {
+      problems.push(
+        `${route} is a business route but is marked ${access} (use access.member() or access.permission())`,
+      );
+    }
+    if (!tenantPath && isTenantAccess(access)) {
+      problems.push(`${route} is marked ${access} but has no ${TENANT_PREFIX} in its path`);
     }
   }
 
+  const documented = documentedAccess(app);
   const served = new Set<string>();
   for (const r of app.routes) {
     if (r.method === "ALL") continue;

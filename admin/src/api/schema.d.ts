@@ -231,6 +231,719 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/t/{tenantId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Business profile and settings
+         * @description Any active member. Not a member, or the business is closed → 404 NOT_FOUND. Suspended → 403 TENANT_SUSPENDED. Read-only → writes give 403 TENANT_READ_ONLY.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tenantId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The business */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BusinessProfile"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the business profile and settings
+         * @description Needs settings.manage (owner). Send only the fields to change; `settings` keys merge into the stored ones. Status cannot be changed here. Audited as tenant.updated (field names only). Not a member, or the business is closed → 404 NOT_FOUND. Suspended → 403 TENANT_SUSPENDED. Read-only → writes give 403 TENANT_READ_ONLY.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tenantId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BusinessProfileUpdate"];
+                };
+            };
+            responses: {
+                /** @description The updated business */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BusinessProfile"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Validation failed */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/t/{tenantId}/lead-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lead sources
+         * @description Any active member. Sorted by name. nextCursor is always null (short list).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tenantId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Lead sources */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LeadSourceList"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Add a lead source
+         * @description Needs settings.manage. Accepts Idempotency-Key. round_robin needs autoAssignTeamId (a team of this business); fixed_user needs autoAssignUserId (an active member's membership id); none clears both. Otherwise 422. Same name (any case) → 409 CONFLICT.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description 8–100 characters [A-Za-z0-9_-]. A repeat returns the first result with 200 instead of 201. */
+                    "idempotency-key"?: string;
+                };
+                path: {
+                    tenantId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LeadSourceCreate"];
+                };
+            };
+            responses: {
+                /** @description Repeat of an earlier request with the same Idempotency-Key */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LeadSource"];
+                    };
+                };
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LeadSource"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Conflict or duplicate */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Validation failed */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/t/{tenantId}/lead-sources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a lead source
+         * @description Needs settings.manage. There is no delete: set status inactive. round_robin needs autoAssignTeamId (a team of this business); fixed_user needs autoAssignUserId (an active member's membership id); none clears both. Otherwise 422. Same name (any case) → 409 CONFLICT.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tenantId: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LeadSourceUpdate"];
+                };
+            };
+            responses: {
+                /** @description Updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LeadSource"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Conflict or duplicate */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Validation failed */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/t/{tenantId}/lost-reasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lost reasons
+         * @description Any active member. Active and inactive reasons, by sortOrder. nextCursor is always null (short list).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tenantId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Lost reasons */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LostReasonList"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Add a lost reason
+         * @description Needs settings.manage. sortOrder defaults to the end of the list. Same name (any case) → 409 CONFLICT. Accepts Idempotency-Key.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description 8–100 characters [A-Za-z0-9_-]. A repeat returns the first result with 200 instead of 201. */
+                    "idempotency-key"?: string;
+                };
+                path: {
+                    tenantId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LostReasonCreate"];
+                };
+            };
+            responses: {
+                /** @description Repeat of an earlier request with the same Idempotency-Key */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LostReason"];
+                    };
+                };
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LostReason"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Conflict or duplicate */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Validation failed */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/t/{tenantId}/lost-reasons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a lost reason
+         * @description Needs settings.manage. There is no delete: set isActive false. Reasons with isSystemKey can be renamed and reordered but not turned off (422). Same name → 409 CONFLICT.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tenantId: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LostReasonUpdate"];
+                };
+            };
+            responses: {
+                /** @description Updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LostReason"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Conflict or duplicate */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Validation failed */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -322,6 +1035,66 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        BusinessAddress: {
+            city?: string;
+            line1?: string;
+            line2?: string;
+            postalCode?: string;
+            state?: string;
+        } | null;
+        BusinessProfile: {
+            address: components["schemas"]["BusinessAddress"];
+            businessEmail: string | null;
+            businessPhone: string | null;
+            /** @example IN */
+            defaultCountry: string;
+            /** Format: uuid */
+            id: string;
+            /** @example Demo Business */
+            name: string;
+            settings: components["schemas"]["BusinessSettings"];
+            /**
+             * @description read_only: reads work, writes give 403 TENANT_READ_ONLY. Suspended businesses never get here.
+             * @enum {string}
+             */
+            status: "trial" | "active" | "past_due" | "read_only" | "suspended" | "closed";
+            /** @example Asia/Kolkata */
+            timezone: string;
+        };
+        BusinessProfileUpdate: {
+            address?: components["schemas"]["BusinessAddress"];
+            businessEmail?: string | null;
+            businessPhone?: string | null;
+            /**
+             * @description ISO 3166-1 alpha-2, capital letters.
+             * @example IN
+             */
+            defaultCountry?: string;
+            name?: string;
+            /** @description Only the keys sent change; the others keep their stored values. */
+            settings?: {
+                allowManagerExport?: boolean;
+                /** @enum {string} */
+                duplicatePolicy?: "note_only" | "reopen";
+                leadNumberPrefix?: string;
+                mfaRequired?: boolean;
+                reminderDefaultMin?: number;
+            };
+            /**
+             * @description Named IANA zone (Area/City) or UTC; no offsets. Old names (Asia/Calcutta) are stored as current ones.
+             * @example Asia/Kolkata
+             */
+            timezone?: string;
+        };
+        /** @description Defaults are filled in for settings nobody has changed yet. */
+        BusinessSettings: {
+            allowManagerExport: boolean;
+            /** @enum {string} */
+            duplicatePolicy: "note_only" | "reopen";
+            leadNumberPrefix: string;
+            mfaRequired: boolean;
+            reminderDefaultMin: number;
+        };
         ErrorEnvelope: {
             error: {
                 /**
@@ -354,6 +1127,58 @@ export interface components {
             /** Format: date-time */
             timestamp: string;
         };
+        LeadSource: {
+            /**
+             * @description none: leads stay unassigned. round_robin: across autoAssignTeamId. fixed_user: to autoAssignUserId.
+             * @enum {string}
+             */
+            autoAssignMode: "none" | "round_robin" | "fixed_user";
+            /** Format: uuid */
+            autoAssignTeamId: string | null;
+            /**
+             * Format: uuid
+             * @description A membership id (tenant_users.id), not a user id.
+             */
+            autoAssignUserId: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @example Website */
+            name: string;
+            /** @enum {string} */
+            status: "active" | "inactive";
+            /** @enum {string} */
+            type: "manual" | "website" | "google_ads" | "meta" | "zapier" | "import" | "other";
+        };
+        LeadSourceCreate: {
+            /** @enum {string} */
+            autoAssignMode?: "none" | "round_robin" | "fixed_user";
+            /** Format: uuid */
+            autoAssignTeamId?: string | null;
+            /** Format: uuid */
+            autoAssignUserId?: string | null;
+            name: string;
+            /** @enum {string} */
+            status?: "active" | "inactive";
+            /** @enum {string} */
+            type: "manual" | "website" | "google_ads" | "meta" | "zapier" | "import" | "other";
+        };
+        LeadSourceList: {
+            items: components["schemas"]["LeadSource"][];
+            nextCursor: string | null;
+        };
+        LeadSourceUpdate: {
+            /** @enum {string} */
+            autoAssignMode?: "none" | "round_robin" | "fixed_user";
+            /** Format: uuid */
+            autoAssignTeamId?: string | null;
+            /** Format: uuid */
+            autoAssignUserId?: string | null;
+            name?: string;
+            /** @enum {string} */
+            status?: "active" | "inactive";
+            /** @enum {string} */
+            type?: "manual" | "website" | "google_ads" | "meta" | "zapier" | "import" | "other";
+        };
         LoginRequest: {
             /** @example owner@demo.click72.test */
             email: string;
@@ -363,6 +1188,37 @@ export interface components {
         LoginResponse: {
             /** @description true: the password was right and the user has two-factor sign-in on. The cookie holds a session that only works for the code step (step 1.5) and logout; every other route answers 401 MFA_REQUIRED. */
             mfaRequired: boolean;
+        };
+        LostReason: {
+            /** Format: uuid */
+            id: string;
+            /** @description Inactive reasons stay on old leads but are not offered any more. */
+            isActive: boolean;
+            /**
+             * @description Set on the reasons the conversion rate leaves out. They can be renamed and reordered, never turned off.
+             * @enum {string|null}
+             */
+            isSystemKey: "duplicate" | "invalid_enquiry" | null;
+            /** @example Budget issue */
+            label: string;
+            /** @description Marking a lead Lost with this reason needs a note. */
+            requiresNote: boolean;
+            sortOrder: number;
+        };
+        LostReasonCreate: {
+            label: string;
+            requiresNote?: boolean;
+            sortOrder?: number;
+        };
+        LostReasonList: {
+            items: components["schemas"]["LostReason"][];
+            nextCursor: string | null;
+        };
+        LostReasonUpdate: {
+            isActive?: boolean;
+            label?: string;
+            requiresNote?: boolean;
+            sortOrder?: number;
         };
         MeMembership: {
             /**

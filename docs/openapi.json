@@ -2,6 +2,203 @@
   "components": {
     "parameters": {},
     "schemas": {
+      "BusinessAddress": {
+        "additionalProperties": false,
+        "properties": {
+          "city": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "line1": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "line2": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "postalCode": {
+            "maxLength": 20,
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "BusinessProfile": {
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/BusinessAddress"
+          },
+          "businessEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "businessPhone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "defaultCountry": {
+            "example": "IN",
+            "maxLength": 2,
+            "minLength": 2,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "example": "Demo Business",
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/BusinessSettings"
+          },
+          "status": {
+            "description": "read_only: reads work, writes give 403 TENANT_READ_ONLY. Suspended businesses never get here.",
+            "enum": [
+              "trial",
+              "active",
+              "past_due",
+              "read_only",
+              "suspended",
+              "closed"
+            ],
+            "type": "string"
+          },
+          "timezone": {
+            "example": "Asia/Kolkata",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "businessEmail",
+          "businessPhone",
+          "timezone",
+          "defaultCountry",
+          "address",
+          "status",
+          "settings"
+        ],
+        "type": "object"
+      },
+      "BusinessProfileUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/BusinessAddress"
+          },
+          "businessEmail": {
+            "maxLength": 254,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "businessPhone": {
+            "pattern": "^\\+?[0-9][0-9 ()-]{5,19}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "defaultCountry": {
+            "description": "ISO 3166-1 alpha-2, capital letters.",
+            "example": "IN",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          },
+          "settings": {
+            "additionalProperties": false,
+            "description": "Only the keys sent change; the others keep their stored values.",
+            "properties": {
+              "allowManagerExport": {
+                "type": "boolean"
+              },
+              "duplicatePolicy": {
+                "enum": [
+                  "note_only",
+                  "reopen"
+                ],
+                "type": "string"
+              },
+              "leadNumberPrefix": {
+                "pattern": "^[A-Z0-9-]{1,12}$",
+                "type": "string"
+              },
+              "mfaRequired": {
+                "type": "boolean"
+              },
+              "reminderDefaultMin": {
+                "maximum": 10080,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "timezone": {
+            "description": "Named IANA zone (Area/City) or UTC; no offsets. Old names (Asia/Calcutta) are stored as current ones.",
+            "example": "Asia/Kolkata",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "BusinessSettings": {
+        "additionalProperties": false,
+        "description": "Defaults are filled in for settings nobody has changed yet.",
+        "properties": {
+          "allowManagerExport": {
+            "type": "boolean"
+          },
+          "duplicatePolicy": {
+            "enum": [
+              "note_only",
+              "reopen"
+            ],
+            "type": "string"
+          },
+          "leadNumberPrefix": {
+            "pattern": "^[A-Z0-9-]{1,12}$",
+            "type": "string"
+          },
+          "mfaRequired": {
+            "type": "boolean"
+          },
+          "reminderDefaultMin": {
+            "maximum": 10080,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reminderDefaultMin",
+          "duplicatePolicy",
+          "allowManagerExport",
+          "mfaRequired",
+          "leadNumberPrefix"
+        ],
+        "type": "object"
+      },
       "ErrorEnvelope": {
         "properties": {
           "error": {
@@ -96,6 +293,200 @@
         ],
         "type": "object"
       },
+      "LeadSource": {
+        "properties": {
+          "autoAssignMode": {
+            "description": "none: leads stay unassigned. round_robin: across autoAssignTeamId. fixed_user: to autoAssignUserId.",
+            "enum": [
+              "none",
+              "round_robin",
+              "fixed_user"
+            ],
+            "type": "string"
+          },
+          "autoAssignTeamId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "autoAssignUserId": {
+            "description": "A membership id (tenant_users.id), not a user id.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "example": "Website",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "manual",
+              "website",
+              "google_ads",
+              "meta",
+              "zapier",
+              "import",
+              "other"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "status",
+          "autoAssignMode",
+          "autoAssignTeamId",
+          "autoAssignUserId"
+        ],
+        "type": "object"
+      },
+      "LeadSourceCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "autoAssignMode": {
+            "enum": [
+              "none",
+              "round_robin",
+              "fixed_user"
+            ],
+            "type": "string"
+          },
+          "autoAssignTeamId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "autoAssignUserId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "manual",
+              "website",
+              "google_ads",
+              "meta",
+              "zapier",
+              "import",
+              "other"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "type": "object"
+      },
+      "LeadSourceList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LeadSource"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "LeadSourceUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "autoAssignMode": {
+            "enum": [
+              "none",
+              "round_robin",
+              "fixed_user"
+            ],
+            "type": "string"
+          },
+          "autoAssignTeamId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "autoAssignUserId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "manual",
+              "website",
+              "google_ads",
+              "meta",
+              "zapier",
+              "import",
+              "other"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "LoginRequest": {
         "additionalProperties": false,
         "properties": {
@@ -127,6 +518,115 @@
         "required": [
           "mfaRequired"
         ],
+        "type": "object"
+      },
+      "LostReason": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "isActive": {
+            "description": "Inactive reasons stay on old leads but are not offered any more.",
+            "type": "boolean"
+          },
+          "isSystemKey": {
+            "description": "Set on the reasons the conversion rate leaves out. They can be renamed and reordered, never turned off.",
+            "enum": [
+              "duplicate",
+              "invalid_enquiry",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "example": "Budget issue",
+            "type": "string"
+          },
+          "requiresNote": {
+            "description": "Marking a lead Lost with this reason needs a note.",
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "requiresNote",
+          "isActive",
+          "sortOrder",
+          "isSystemKey"
+        ],
+        "type": "object"
+      },
+      "LostReasonCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "requiresNote": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "type": "object"
+      },
+      "LostReasonList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LostReason"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "LostReasonUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "isActive": {
+            "type": "boolean"
+          },
+          "label": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "requiresNote": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "MeMembership": {
@@ -262,9 +762,9 @@
     }
   },
   "info": {
-    "description": "Click 72 CRM backend API.\n\nEvery operation carries `x-c72-access` (public, session, session-or-mfa-pending): who may call it.\n\nChangelog:\n- 0.2.0 (step 1.1): POST /api/v1/auth/login, POST /api/v1/auth/logout, GET /api/v1/me.\n- 0.1.0 (Phase 0): health/readiness probes and the error envelope.",
+    "description": "Click 72 CRM backend API.\n\nEvery operation carries `x-c72-access`: who may call it. public · session · session-or-mfa-pending ·\nmember (any active member of the business in {tenantId}) · permission:<key> (a member whose role has <key>).\n\nChangelog:\n- 0.3.0 (step 1.2): business access checks on /api/v1/t/{tenantId}/…; GET/PATCH /api/v1/t/{tenantId}; GET/POST /api/v1/t/{tenantId}/lost-reasons, PATCH …/lost-reasons/{id}; GET/POST …/lead-sources, PATCH …/lead-sources/{id}.\n- 0.2.0 (step 1.1): POST /api/v1/auth/login, POST /api/v1/auth/logout, GET /api/v1/me.\n- 0.1.0 (Phase 0): health/readiness probes and the error envelope.",
     "title": "Click 72 CRM API",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -455,6 +955,810 @@
           "Me"
         ],
         "x-c72-access": "session"
+      }
+    },
+    "/api/v1/t/{tenantId}": {
+      "get": {
+        "description": "Any active member. Not a member, or the business is closed → 404 NOT_FOUND. Suspended → 403 TENANT_SUSPENDED. Read-only → writes give 403 TENANT_READ_ONLY.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "example": "019b0000-0000-7000-8001-000100000001",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessProfile"
+                }
+              }
+            },
+            "description": "The business"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Business profile and settings",
+        "tags": [
+          "Business settings"
+        ],
+        "x-c72-access": "member"
+      },
+      "patch": {
+        "description": "Needs settings.manage (owner). Send only the fields to change; `settings` keys merge into the stored ones. Status cannot be changed here. Audited as tenant.updated (field names only). Not a member, or the business is closed → 404 NOT_FOUND. Suspended → 403 TENANT_SUSPENDED. Read-only → writes give 403 TENANT_READ_ONLY.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "example": "019b0000-0000-7000-8001-000100000001",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessProfileUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessProfile"
+                }
+              }
+            },
+            "description": "The updated business"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Change the business profile and settings",
+        "tags": [
+          "Business settings"
+        ],
+        "x-c72-access": "permission:settings.manage"
+      }
+    },
+    "/api/v1/t/{tenantId}/lead-sources": {
+      "get": {
+        "description": "Any active member. Sorted by name. nextCursor is always null (short list).",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "example": "019b0000-0000-7000-8001-000100000001",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadSourceList"
+                }
+              }
+            },
+            "description": "Lead sources"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Lead sources",
+        "tags": [
+          "Business settings"
+        ],
+        "x-c72-access": "member"
+      },
+      "post": {
+        "description": "Needs settings.manage. Accepts Idempotency-Key. round_robin needs autoAssignTeamId (a team of this business); fixed_user needs autoAssignUserId (an active member's membership id); none clears both. Otherwise 422. Same name (any case) → 409 CONFLICT.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "example": "019b0000-0000-7000-8001-000100000001",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "8–100 characters [A-Za-z0-9_-]. A repeat returns the first result with 200 instead of 201.",
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "schema": {
+              "description": "8–100 characters [A-Za-z0-9_-]. A repeat returns the first result with 200 instead of 201.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadSourceCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadSource"
+                }
+              }
+            },
+            "description": "Repeat of an earlier request with the same Idempotency-Key"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadSource"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict or duplicate"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Add a lead source",
+        "tags": [
+          "Business settings"
+        ],
+        "x-c72-access": "permission:settings.manage"
+      }
+    },
+    "/api/v1/t/{tenantId}/lead-sources/{id}": {
+      "patch": {
+        "description": "Needs settings.manage. There is no delete: set status inactive. round_robin needs autoAssignTeamId (a team of this business); fixed_user needs autoAssignUserId (an active member's membership id); none clears both. Otherwise 422. Same name (any case) → 409 CONFLICT.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "example": "019b0000-0000-7000-8001-000100000001",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadSourceUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadSource"
+                }
+              }
+            },
+            "description": "Updated"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict or duplicate"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Change a lead source",
+        "tags": [
+          "Business settings"
+        ],
+        "x-c72-access": "permission:settings.manage"
+      }
+    },
+    "/api/v1/t/{tenantId}/lost-reasons": {
+      "get": {
+        "description": "Any active member. Active and inactive reasons, by sortOrder. nextCursor is always null (short list).",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "example": "019b0000-0000-7000-8001-000100000001",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LostReasonList"
+                }
+              }
+            },
+            "description": "Lost reasons"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Lost reasons",
+        "tags": [
+          "Business settings"
+        ],
+        "x-c72-access": "member"
+      },
+      "post": {
+        "description": "Needs settings.manage. sortOrder defaults to the end of the list. Same name (any case) → 409 CONFLICT. Accepts Idempotency-Key.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "example": "019b0000-0000-7000-8001-000100000001",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "8–100 characters [A-Za-z0-9_-]. A repeat returns the first result with 200 instead of 201.",
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "schema": {
+              "description": "8–100 characters [A-Za-z0-9_-]. A repeat returns the first result with 200 instead of 201.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LostReasonCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LostReason"
+                }
+              }
+            },
+            "description": "Repeat of an earlier request with the same Idempotency-Key"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LostReason"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict or duplicate"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Add a lost reason",
+        "tags": [
+          "Business settings"
+        ],
+        "x-c72-access": "permission:settings.manage"
+      }
+    },
+    "/api/v1/t/{tenantId}/lost-reasons/{id}": {
+      "patch": {
+        "description": "Needs settings.manage. There is no delete: set isActive false. Reasons with isSystemKey can be renamed and reordered but not turned off (422). Same name → 409 CONFLICT.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "example": "019b0000-0000-7000-8001-000100000001",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LostReasonUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LostReason"
+                }
+              }
+            },
+            "description": "Updated"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict or duplicate"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Change a lost reason",
+        "tags": [
+          "Business settings"
+        ],
+        "x-c72-access": "permission:settings.manage"
       }
     },
     "/health": {

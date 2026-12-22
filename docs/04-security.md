@@ -82,8 +82,17 @@ Every protected operation answers BP's five questions, in this order, **server-s
 | 5 | May access this record? | `<Module>Policy` in the service (`scope()` for lists, `assertCan()` for single records) + RLS underneath |
 
 Rules:
-- **Deny by default.** A route registered without `requirePermission(...)` or an explicit `public()` marker fails the route-audit test (`backend/tests/route-audit.test.ts`). Routes spread a marker from `middleware/access.ts` into `createRoute` (`access.public()`, `access.session()`, `access.sessionOrMfaPending()`; step 1.2 adds `access.permission(key)`). The marker is written into the OpenAPI document as `x-c72-access` and carries the middleware that enforces it. The test fails for any OpenAPI operation without a known marker, and for any route in `app.routes` that is not in the OpenAPI document (only `GET /openapi` is allowed).
+- **Deny by default.** A route registered without `requirePermission(...)` or an explicit `public()` marker fails the route-audit test (`backend/tests/route-audit.test.ts`). Routes spread a marker from `middleware/access.ts` into `createRoute`: `access.public()`, `access.session()`, `access.sessionOrMfaPending()`, and for business routes `access.member()` (any active member) or `access.permission(key)` (member whose role has `key`). Routes under `/api/v1/t/{tenantId}` must use `member`/`permission`, and no other route may (D-026). The marker is written into the OpenAPI document as `x-c72-access` and carries the middleware that enforces it. The test fails for any OpenAPI operation without a known marker, and for any route in `app.routes` that is not in the OpenAPI document (only `GET /openapi` is allowed). A second test calls every non-public route without a cookie and expects 401.
 - Out-of-scope / cross-tenant ids → **404**, not 403.
+- **Business status, checked by `requireTenant` on every request (D-026):**
+
+  | Situation | Answer |
+  |---|---|
+  | `{tenantId}` not a UUID, no membership, membership not `active`, business missing or `closed` | 404 `NOT_FOUND` (same body for all) |
+  | Business `suspended` (caller is a member) | 403 `TENANT_SUSPENDED`, reads and writes |
+  | Business `read_only` | GET/HEAD/OPTIONS pass; any other method 403 `TENANT_READ_ONLY` |
+  | Business `trial`, `active`, `past_due` | allowed |
+  | Member whose role lacks the route's permission | 403 `FORBIDDEN` |
 - Bulk operations check **each** id; the response reports per-id results.
 - Never authorise on data the client sent (role, tenant id, owner id) — always re-read from the DB.
 - Hiding a button is UX, not security (BP §3.5, §5.3).
@@ -99,6 +108,8 @@ Implemented once in `LeadPolicy.scopeWhere(ctx)` and reused by list, search, exp
 
 ### 3.2 Tenant-isolation test suite (runs on every PR)
 Seeds tenants A and B with users of every role, then for **every route in the OpenAPI spec** (generated list, so new routes are covered automatically): call as A-owner with B's resource ids → expect 404/403 and no B data in body. Also: salesperson-A1 vs salesperson-A2's lead; manager outside their team; deactivated user's old cookie; suspended tenant. Failing = merge blocked.
+
+Built in step 1.2 as `backend/tests/tenant-isolation.test.ts` (D-026): fixtures are Demo Business and Second Business from the seed. A table maps each record param (`"<segment>/{param}"`, e.g. `lost-reasons/{id}`) to a query for a real id in a given business; **a param without a fixture fails the suite**. For every route: Second's owner with Demo's tenant id → 404; Second's tenant id with Demo's record ids → 404; the body must hold no Demo id or name. A permission matrix calls every route as each system role (`SYSTEM_ROLE_PERMISSIONS`): a role without the key gets 403, one with it gets past the checks. Deactivated member, suspended and read-only businesses are in `tenant-access.test.ts`. The lead scope cases (salesperson vs salesperson, manager outside their team) arrive with the leads routes.
 
 ## 4. Super Admin & support access (BP §3.1)
 
@@ -188,7 +199,7 @@ Seeds tenants A and B with users of every role, then for **every route in the Op
 ## 11. Audit logging (BP §8.8)
 
 Events (all with actor, tenant, IP, request id, safe metadata):
-`auth.login` (every successful sign-in, tenant NULL) · `auth.logout` · `auth.login_failed` (email hashed) · `auth.locked` · `auth.password_changed` · `auth.password_reset_requested/completed` · `auth.mfa_enabled/disabled` · `session.revoked` · `user.invited` · `user.joined` · `user.role_changed` · `user.deactivated/reactivated` · `team.*` · `lead.created` · `lead.updated` (field names only) · `lead.status_changed` · `lead.assigned/reassigned/bulk_assigned` · `lead.archived/restored/merged` · `lead.duplicate_forced` · `export.leads` · `integration.connected/disconnected/key_rotated/paused` · `settings.updated` · `subscription.*` · `support.grant_requested/approved/used/expired` · `platform.*`.
+`auth.login` (every successful sign-in, tenant NULL) · `auth.logout` · `auth.login_failed` (email hashed) · `auth.locked` · `auth.password_changed` · `auth.password_reset_requested/completed` · `auth.mfa_enabled/disabled` · `session.revoked` · `user.invited` · `user.joined` · `user.role_changed` · `user.deactivated/reactivated` · `team.*` · `lead.created` · `lead.updated` (field names only) · `lead.status_changed` · `lead.assigned/reassigned/bulk_assigned` · `lead.archived/restored/merged` · `lead.duplicate_forced` · `export.leads` · `integration.connected/disconnected/key_rotated/paused` · `tenant.updated` (field names only) · `lost_reason.created/updated` · `lead_source.created/updated` · `subscription.*` · `support.grant_requested/approved/used/expired` · `platform.*`.
 
 Append-only at DB level (§4 of 03-data-model). Owners can view and filter the tenant audit log; nobody can edit or delete it.
 

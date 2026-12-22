@@ -60,12 +60,13 @@ model TenantUser {
   displayName   String?   @map("display_name")
   phone         String?
 
-  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  user         User         @relation(fields: [userId], references: [id], onDelete: Restrict)
-  role         Role         @relation(fields: [roleId], references: [id], onDelete: Restrict)
-  teamMembers  TeamMember[]
-  assignedLead Lead[]       @relation("LeadAssignee")
-  followUps    FollowUp[]   @relation("FollowUpAssignee")
+  tenant            Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user              User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  role              Role         @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  teamMembers       TeamMember[]
+  assignedLead      Lead[]       @relation("LeadAssignee")
+  followUps         FollowUp[]   @relation("FollowUpAssignee")
+  autoAssignSources LeadSource[] @relation("LeadSourceAutoAssignUser")
 
   @@unique([tenantId, userId])
   @@unique([tenantId, id])
@@ -78,9 +79,10 @@ model Team {
   name      String
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  members     TeamMember[]
-  invitations Invitation[]
+  tenant            Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  members           TeamMember[]
+  invitations       Invitation[]
+  autoAssignSources LeadSource[] @relation("LeadSourceAutoAssignTeam")
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])

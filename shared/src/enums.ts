@@ -52,6 +52,9 @@ export type FollowUpStatus = (typeof FOLLOW_UP_STATUSES)[number];
 export const LEAD_SOURCE_TYPES = ["manual", "website", "google_ads", "meta", "zapier", "import", "other"] as const;
 export type LeadSourceType = (typeof LEAD_SOURCE_TYPES)[number];
 
+export const LEAD_SOURCE_STATUSES = ["active", "inactive"] as const;
+export type LeadSourceStatus = (typeof LEAD_SOURCE_STATUSES)[number];
+
 export const AUTO_ASSIGN_MODES = ["none", "round_robin", "fixed_user"] as const;
 export type AutoAssignMode = (typeof AUTO_ASSIGN_MODES)[number];
 

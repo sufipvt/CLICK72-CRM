@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import { app } from "../src/app";
 import { access } from "../src/middleware/access";
-import { documentedAccess, routeAccessProblems } from "./helpers/route-audit";
+import { call } from "./helpers/auth";
+import { documentedAccess, documentedRoutes, routeAccessProblems } from "./helpers/route-audit";
 
 const ok = { 200: { description: "ok" } };
 
@@ -20,12 +21,39 @@ describe("route audit: every route is public() or protected (docs/04 §3)", () =
     expect(levels.get("GET /api/v1/me")).toBe("session");
   });
 
+  test("the step 1.2 business routes carry the expected markers", () => {
+    const levels = documentedAccess(app);
+    expect(levels.get("GET /api/v1/t/{tenantId}")).toBe("member");
+    expect(levels.get("PATCH /api/v1/t/{tenantId}")).toBe("permission:settings.manage");
+    for (const res of ["lost-reasons", "lead-sources"]) {
+      expect(levels.get(`GET /api/v1/t/{tenantId}/${res}`)).toBe("member");
+      expect(levels.get(`POST /api/v1/t/{tenantId}/${res}`)).toBe("permission:settings.manage");
+      expect(levels.get(`PATCH /api/v1/t/{tenantId}/${res}/{id}`)).toBe("permission:settings.manage");
+    }
+  });
+
   test("an OpenAPI route without a marker makes the audit fail", () => {
     const probe = new OpenAPIHono();
     probe.openapi(createRoute({ ...access.public(), method: "get", path: "/fine", responses: ok }), (c) => c.text(""));
     probe.openapi(createRoute({ method: "get", path: "/forgot/{id}", responses: ok }), (c) => c.text(""));
     expect(routeAccessProblems(probe)).toEqual([
-      "GET /forgot/{id} has no access marker (spread access.public() or access.session() into createRoute)",
+      "GET /forgot/{id} has no access marker (spread access.public(), access.session(), … into createRoute)",
+    ]);
+  });
+
+  test("business routes must use member/permission, and only they may", () => {
+    const probe = new OpenAPIHono();
+    const route = (marker: Record<string, unknown>, path: string) =>
+      probe.openapi(createRoute({ ...marker, method: "get", path, responses: ok }), (c) => c.text(""));
+    route(access.session(), "/api/v1/t/{tenantId}/x");
+    route(access.public(), "/api/v1/t/{tenantId}");
+    route(access.member(), "/api/v1/elsewhere");
+    route({ "x-c72-access": "permission:lead.fly" }, "/api/v1/t/{tenantId}/y");
+    expect(routeAccessProblems(probe)).toEqual([
+      "GET /api/v1/elsewhere is marked member but has no /api/v1/t/{tenantId} in its path",
+      "GET /api/v1/t/{tenantId} is a business route but is marked public (use access.member() or access.permission())",
+      "GET /api/v1/t/{tenantId}/x is a business route but is marked session (use access.member() or access.permission())",
+      "GET /api/v1/t/{tenantId}/y has no access marker (spread access.public(), access.session(), … into createRoute)",
     ]);
   });
 
@@ -38,9 +66,17 @@ describe("route audit: every route is public() or protected (docs/04 §3)", () =
     ]);
   });
 
-  test("a protected route rejects a request with no session", async () => {
-    const res = await app.request("/api/v1/me");
-    expect(res.status).toBe(401);
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("UNAUTHENTICATED");
+  // The marker must also do its job. Built from the document, so every new route is covered.
+  test("every route that is not public answers 401 without a session", async () => {
+    const protectedRoutes = documentedRoutes(app).filter((r) => r.access !== "public");
+    expect(protectedRoutes.length).toBeGreaterThan(5);
+    const wrong: string[] = [];
+    for (const { method, path } of protectedRoutes) {
+      const url = path.replace(/\{[^}]+\}/g, () => crypto.randomUUID());
+      const res = await call(method, url, { body: method === "GET" ? undefined : {} });
+      const body = (await res.json()) as { error?: { code: string } };
+      if (res.status !== 401 || body.error?.code !== "UNAUTHENTICATED") wrong.push(`${method} ${path} → ${res.status}`);
+    }
+    expect(wrong).toEqual([]);
   });
 });
