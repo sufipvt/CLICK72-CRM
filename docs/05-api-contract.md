@@ -35,7 +35,7 @@ Every non-2xx response:
 |---|---|---|
 | 400 | `INVALID_REQUEST` | malformed JSON, bad headers |
 | 401 | `UNAUTHENTICATED` | no/expired session |
-| 401 | `MFA_REQUIRED` | step-up code needed |
+| 401 | `MFA_REQUIRED` | step-up code needed, or the session has not passed its sign-in code yet |
 | 403 | `FORBIDDEN` | member without the permission, or missing `X-C72-Client` / bad Origin |
 | 403 | `TENANT_SUSPENDED` / `TENANT_READ_ONLY` | billing/platform state |
 | 403 | `PASSWORD_CHANGE_REQUIRED` | invited/admin-created account must set a password first |
@@ -70,6 +70,29 @@ Every non-2xx response:
 | POST | `/me/password` | session | current + new |
 | POST | `/me/mfa/setup` · `/me/mfa/enable` · `/me/mfa/disable` | session + step-up | |
 | GET | `/me/sessions` · DELETE `/me/sessions/{id}` · POST `/me/sessions/sign-out-others` | session | |
+
+"Auth" values are the route's `x-c72-access` marker in `docs/openapi.json` (docs/04 §3): `public`, `session`, `session-or-mfa-pending`.
+
+#### Built in step 1.1 (exact shapes)
+**`POST /api/v1/auth/login`** — public. Body (strict; unknown keys → 422): `{ "email": string ≤ 254, trimmed, case-insensitive, "password": string 1–128 }`.
+- **200** `{ "mfaRequired": boolean }` + `Set-Cookie: __Host-c72_sid=<token>; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800` (local plain HTTP: name `c72_sid`, no `Secure`). A cookie already present is revoked first. `mfaRequired: true` → the session works only for logout and, from step 1.5, `POST /auth/mfa`.
+- **401** `UNAUTHENTICATED` "Email or password is incorrect." — wrong email, wrong password, inactive account; identical in every case.
+- **429** `RATE_LIMITED` + `Retry-After` — 30 attempts / IP / 15 min, or 5 failures / account+IP / 15 min.
+- **429** `ACCOUNT_LOCKED` + `Retry-After` — 10 failures / account / hour lock it for 1 h; shown only after the right password.
+- **403** `FORBIDDEN` (no `X-C72-Client: 1` / bad Origin) · **422** `VALIDATION_FAILED`.
+
+**`POST /api/v1/auth/logout`** — session or MFA-pending session. No body. **204** and the cookie is cleared (`Max-Age=0`); only this session ends. **401** without a live session · **403** without `X-C72-Client: 1`.
+
+**`GET /api/v1/me`** — session. **200**:
+```json
+{
+  "user": { "id": "uuid", "name": "Demo Owner", "email": "owner@demo.click72.test", "emailVerified": true, "mfaEnabled": false },
+  "memberships": [
+    { "tenantId": "uuid", "tenantName": "Demo Business", "role": "owner", "permissions": ["lead.view", "…"], "timezone": "Asia/Kolkata", "country": "IN" }
+  ]
+}
+```
+`memberships`: active memberships in businesses that are not closed (suspended / read-only ones are listed; their `/t/{tenantId}` routes answer 403 from step 1.2), sorted by `tenantName`; `permissions` sorted; may be empty. **401** `UNAUTHENTICATED` (no / ended session) or `MFA_REQUIRED` (code step not done).
 
 ### Business settings — `/t/{tenantId}`
 | GET | `/t/{tenantId}` | any member | business profile |

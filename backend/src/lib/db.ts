@@ -77,6 +77,21 @@ export async function withTenant<T>(ctx: TenantContext, fn: (tx: TxClient) => Pr
 }
 
 /**
+ * Runs identity work that belongs to no business: login, sessions, "who am I" (D-024).
+ * Uses the `c72_app` role with `app.tenant_id` empty, so every tenant table returns zero rows, except the
+ * caller's own `tenant_users` rows when `userId` is given (policy `tenant_users_self_select`).
+ * `users`, `sessions` and tenant-less `audit_logs` inserts are the tables meant to be used here.
+ */
+export async function asIdentity<T>(fn: (tx: TxClient) => Promise<T>, opts: { userId?: string } = {}): Promise<T> {
+  const userId = opts.userId ? assertValidUuid(opts.userId, "userId") : "";
+
+  return prismaApp.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.tenant_id', '', true), set_config('app.user_id', ${userId}, true), set_config('app.actor', 'user', true)`;
+    return fn(tx);
+  });
+}
+
+/**
  * Runs a background worker job scoped to a specific tenant (`c72_worker` role + RLS).
  */
 export async function asWorker<T>(tenantId: string, fn: (tx: TxClient) => Promise<T>): Promise<T> {
@@ -125,6 +140,7 @@ export async function closeDb(): Promise<void> {
 
 export const db = {
   withTenant,
+  asIdentity,
   asWorker,
   asWorkerGlobal,
   asPlatform,

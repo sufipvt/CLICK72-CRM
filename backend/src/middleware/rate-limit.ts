@@ -3,18 +3,9 @@ import { createMiddleware } from "hono/factory";
 import { env } from "../config/env";
 import { clientIp } from "../lib/client-ip";
 import { AppError } from "../lib/errors";
+import { hitWindow } from "../lib/fixed-window";
 import { logger } from "../lib/logger";
-import { redis } from "../lib/redis";
 import type { AppVariables } from "./request-id";
-
-const FIXED_WINDOW_LUA = `
-local current = redis.call("INCR", KEYS[1])
-if current == 1 then
-  redis.call("PEXPIRE", KEYS[1], ARGV[1])
-end
-local ttl = redis.call("PTTL", KEYS[1])
-return { current, ttl }
-`;
 
 export interface RateLimitOptions {
   namespace: string;
@@ -40,12 +31,7 @@ export function rateLimitMiddleware(options: RateLimitOptions) {
     const redisKey = `rl:${options.namespace}:${identity}`;
 
     try {
-      if (redis.status === "wait") {
-        await redis.connect();
-      }
-      const result = (await redis.eval(FIXED_WINDOW_LUA, 1, redisKey, String(windowMs))) as [number, number];
-      const count = Number(result[0] ?? 1);
-      const ttlMs = Math.max(0, Number(result[1] ?? windowMs));
+      const { count, ttlMs } = await hitWindow(redisKey, windowMs);
       const remaining = Math.max(0, options.limit - count);
       const resetSeconds = Math.ceil(ttlMs / 1000);
 
