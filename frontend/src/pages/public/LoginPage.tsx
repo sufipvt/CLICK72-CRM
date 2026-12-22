@@ -14,7 +14,7 @@ import { resolvePostLoginPath } from "@/features/auth/AuthGuards";
 import { useLoginMutation, useLogoutMutation } from "@/features/auth/use-auth";
 import { fetchMe, ME_QUERY_KEY, useMe } from "@/features/auth/use-me";
 import { ApiHttpError } from "@/lib/api-error";
-import { clearIntentionalLogout } from "@/lib/query-client";
+import { clearIntentionalLogout, hasSessionEndedNotice } from "@/lib/query-client";
 import { useDocumentTitle } from "@/lib/use-document-title";
 
 const loginSchema = z.object({
@@ -47,7 +47,8 @@ export function LoginPage() {
   const [bannerError, setBannerError] = useState<{ message: string; requestId?: string } | null>(null);
   const [retryRemainingSeconds, setRetryRemainingSeconds] = useState(0);
 
-  const sessionEnded = Boolean((location.state as { sessionEnded?: boolean } | null)?.sessionEnded);
+  const sessionEnded =
+    hasSessionEndedNotice() || Boolean((location.state as { sessionEnded?: boolean } | null)?.sessionEnded);
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),

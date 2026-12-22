@@ -5,17 +5,28 @@ import { ApiHttpError } from "@/lib/api-error";
 let sessionWasActive = false;
 let intentionalLogout = false;
 let sessionEndedListener: ((loginUrl: string) => void) | null = null;
+// Set when a signed-in session ends on its own (expired, signed out in another tab), so the
+// login page can say why. A flag, not router state: RequireTenantAccess's <Navigate> to the
+// same login URL can win the race and would drop the state.
+let sessionEndedNotice = false;
 
 export function markSessionActive(): void {
   sessionWasActive = true;
   intentionalLogout = false;
+  sessionEndedNotice = false;
 }
 
 export function markSessionInactive(options?: { intentional?: boolean }): void {
   sessionWasActive = false;
   if (options?.intentional) {
     intentionalLogout = true;
+    sessionEndedNotice = false;
   }
+}
+
+/** True after a session ended without the user signing out here; cleared on the next sign-in. */
+export function hasSessionEndedNotice(): boolean {
+  return sessionEndedNotice;
 }
 
 export function isIntentionalLogout(): boolean {
@@ -42,6 +53,7 @@ function handleGlobalAuthError(error: unknown, skipGlobalAuthError?: boolean): v
   if (!sessionWasActive) return;
 
   sessionWasActive = false;
+  sessionEndedNotice = true;
   queryClient.clear();
 
   const loginUrl = buildLoginRedirectUrl(window.location.pathname, window.location.search);
