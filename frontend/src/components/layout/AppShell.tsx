@@ -5,6 +5,7 @@ import {
   CalendarClock,
   ChevronDown,
   LayoutDashboard,
+  LogOut,
   MoreHorizontal,
   Plug,
   Search,
@@ -27,37 +28,71 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { useLogoutMutation } from "@/features/auth/use-auth";
+import { useCan, useCurrentMembership } from "@/features/auth/use-can";
+import { useMe } from "@/features/auth/use-me";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
   label: string;
   to: string;
   icon: typeof LayoutDashboard;
+  visible: boolean;
+}
+
+const TENANT_SWITCH_SAFE_PATHS = new Set([
+  "/dashboard",
+  "/leads",
+  "/leads/new",
+  "/follow-ups",
+  "/employees",
+  "/reports",
+  "/integrations",
+  "/settings",
+  "/notifications",
+  "/profile",
+]);
+
+function getBusinessSwitchTarget(pathname: string, currentTenantId: string, nextTenantId: string): string {
+  const prefix = `/t/${currentTenantId}`;
+  const subPath = pathname.startsWith(prefix) ? pathname.slice(prefix.length) : "/dashboard";
+  const targetSub = TENANT_SWITCH_SAFE_PATHS.has(subPath) ? subPath : "/dashboard";
+  return `/t/${nextTenantId}${targetSub}`;
 }
 
 export function AppShell() {
-  const { tenantId = "demo" } = useParams();
+  const { tenantId = "" } = useParams();
   const location = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
 
+  const { user, memberships } = useMe();
+  const currentMembership = useCurrentMembership();
+  const logoutMutation = useLogoutMutation();
+
+  const canViewUsers = useCan("user.view");
+  const canViewReports = useCan("report.view");
+  const canManageIntegrations = useCan("integration.manage");
+  const canManageSettings = useCan("settings.manage");
+
   const primaryNav: NavItem[] = [
-    { label: "Dashboard", to: `/t/${tenantId}/dashboard`, icon: LayoutDashboard },
-    { label: "Leads", to: `/t/${tenantId}/leads`, icon: Users },
-    { label: "Follow-ups", to: `/t/${tenantId}/follow-ups`, icon: CalendarClock },
-    { label: "Employees", to: `/t/${tenantId}/employees`, icon: UsersRound },
-    { label: "Reports", to: `/t/${tenantId}/reports`, icon: BarChart3 },
-    { label: "Integrations", to: `/t/${tenantId}/integrations`, icon: Plug },
-    { label: "Settings", to: `/t/${tenantId}/settings`, icon: Settings },
-  ];
+    { label: "Dashboard", to: `/t/${tenantId}/dashboard`, icon: LayoutDashboard, visible: true },
+    { label: "Leads", to: `/t/${tenantId}/leads`, icon: Users, visible: true },
+    { label: "Follow-ups", to: `/t/${tenantId}/follow-ups`, icon: CalendarClock, visible: true },
+    { label: "Employees", to: `/t/${tenantId}/employees`, icon: UsersRound, visible: canViewUsers },
+    { label: "Reports", to: `/t/${tenantId}/reports`, icon: BarChart3, visible: canViewReports },
+    { label: "Integrations", to: `/t/${tenantId}/integrations`, icon: Plug, visible: canManageIntegrations },
+    { label: "Settings", to: `/t/${tenantId}/settings`, icon: Settings, visible: canManageSettings },
+  ].filter((item) => item.visible);
 
   const mobileBarItems = primaryNav.slice(0, 3);
   const moreSheetItems: NavItem[] = [
     ...primaryNav.slice(3),
-    { label: "Notifications", to: `/t/${tenantId}/notifications`, icon: Bell },
-    { label: "Profile", to: `/t/${tenantId}/profile`, icon: UserCircle },
+    { label: "Notifications", to: `/t/${tenantId}/notifications`, icon: Bell, visible: true },
+    { label: "Profile", to: `/t/${tenantId}/profile`, icon: UserCircle, visible: true },
   ];
 
   const isMoreRouteActive = moreSheetItems.some((item) => location.pathname.startsWith(item.to));
+  const workspaceName = currentMembership?.tenantName ?? tenantId;
 
   return (
     <div className="min-h-screen bg-surface-muted text-ink flex flex-col md:flex-row">
@@ -79,7 +114,7 @@ export function AppShell() {
           </div>
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-ink">Click 72 CRM</p>
-            <p className="truncate text-xs text-ink-muted">Workspace: {tenantId}</p>
+            <p className="truncate text-xs text-ink-muted">{workspaceName}</p>
           </div>
         </div>
 
@@ -107,8 +142,8 @@ export function AppShell() {
         </nav>
 
         <div className="border-t border-border p-3">
-          <Badge variant="secondary" className="w-full justify-center py-1">
-            Phase 0 · Shell
+          <Badge variant="secondary" className="w-full justify-center py-1 capitalize">
+            {currentMembership?.role ?? "member"}
           </Badge>
         </div>
       </aside>
@@ -137,30 +172,35 @@ export function AppShell() {
               />
             </div>
 
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-11 max-w-44 justify-between gap-1.5 px-2.5 sm:px-3"
-                  aria-label="Select business"
-                >
-                  <Building2 className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
-                  <span className="truncate text-xs sm:text-sm">{tenantId}</span>
-                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                <DropdownMenuLabel>Businesses (placeholder)</DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Link to="/t/demo/dashboard">Demo Business</Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link to="/t/acme-sales/dashboard">Acme Sales</Link>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {memberships.length > 1 ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11 max-w-48 justify-between gap-1.5 px-2.5 sm:px-3"
+                    aria-label="Select business"
+                  >
+                    <Building2 className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+                    <span className="truncate text-xs sm:text-sm">{workspaceName}</span>
+                    <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuLabel>Switch business</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {memberships.map((m) => (
+                    <DropdownMenuItem key={m.tenantId} asChild>
+                      <Link to={getBusinessSwitchTarget(location.pathname, tenantId, m.tenantId)}>
+                        <span className="truncate">{m.tenantName}</span>
+                      </Link>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <span className="truncate text-sm font-medium text-ink md:hidden">{workspaceName}</span>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
@@ -178,23 +218,47 @@ export function AppShell() {
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button type="button" variant="ghost" size="icon" aria-label="Profile menu">
-                  <UserCircle className="h-5 w-5" aria-hidden="true" />
+                <Button type="button" variant="ghost" className="min-h-11 gap-2 px-2 sm:px-3" aria-label="Profile menu">
+                  <UserCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  {user ? (
+                    <span className="hidden max-w-36 truncate text-sm font-medium sm:inline">{user.name}</span>
+                  ) : null}
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuLabel>Account (placeholder)</DropdownMenuLabel>
+              <DropdownMenuContent align="end" className="w-60">
+                <DropdownMenuLabel>
+                  <div className="space-y-0.5">
+                    <p className="truncate text-sm font-semibold text-ink">{user?.name ?? "Account"}</p>
+                    {user?.email ? <p className="truncate text-xs font-normal text-ink-muted">{user.email}</p> : null}
+                  </div>
+                </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
                   <Link to={`/t/${tenantId}/profile`}>Profile &amp; security</Link>
                 </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link to="/login">Sign out</Link>
+                <DropdownMenuItem
+                  disabled={logoutMutation.isPending}
+                  onSelect={(event) => {
+                    event.preventDefault();
+                    logoutMutation.mutate();
+                  }}
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  <span>{logoutMutation.isPending ? "Signing out…" : "Sign out"}</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
         </header>
+
+        {user && !user.emailVerified ? (
+          <div
+            role="status"
+            className="border-b border-warning/30 bg-warning/10 px-4 py-2 text-center text-xs font-medium text-ink sm:text-sm"
+          >
+            Please confirm your email address.
+          </div>
+        ) : null}
 
         <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 p-4 pb-24 focus:outline-none md:p-6 md:pb-8">
           <Outlet />
@@ -241,7 +305,7 @@ export function AppShell() {
           <SheetContent side="bottom" className="pb-6">
             <SheetHeader>
               <SheetTitle>More sections</SheetTitle>
-              <SheetDescription>Workspace: {tenantId}</SheetDescription>
+              <SheetDescription>{workspaceName}</SheetDescription>
             </SheetHeader>
             <nav aria-label="More workspace links" className="grid grid-cols-1 gap-1.5">
               {moreSheetItems.map((item) => {

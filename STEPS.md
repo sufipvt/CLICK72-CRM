@@ -11,8 +11,8 @@ One step = one branch = one pull request (AGENTS.md, D-022). Backend steps come 
 | 0.4 | Seed data, super-admin bootstrap, Dockerfile | backend developer | backend, shared, docs, root, .github | 0.2 | Done | #6 |
 | 0.5 | Frontend shells: router, TanStack Query, shadcn/ui, layout at 360 px | frontend developer | frontend, admin | 0.2 | Done | #8 |
 | 1.1 | Login, sessions, /me, route audit | backend developer | backend, docs, root | 0.4 | Done | #7 |
-| 1.1f | Login screen (sign in, sign out, who am I; handoff `docs/handoff/1.1-auth.md`) | frontend developer | frontend | 1.1, 0.5 | Ready | – |
-| 1.2 | Business access checks (requireTenant, requirePermission), tenant-isolation suite, business settings, lead sources, lost reasons | backend developer | backend, shared, docs, root | 1.1 | In review | – |
+| 1.1f | Login screen (sign in, sign out, who am I; handoff `docs/handoff/1.1-auth.md`) | frontend developer | frontend | 1.1, 0.5 | Done | #11 |
+| 1.2 | Business access checks (requireTenant, requirePermission), tenant-isolation suite, business settings, lead sources, lost reasons | backend developer | backend, shared, docs, root | 1.1 | In review | #12 |
 | 1.2f | Settings screens: business profile and settings, lost reasons, lead sources; suspended / read-only states (handoff `docs/handoff/1.2-business-settings.md`) | frontend developer | frontend | 1.2, 1.1f | Not started | – |
 | 1.3 | Email sending (worker), register with new business, verify email, forgot/reset password | backend developer | backend | 1.2 | Not started | – |
 | 1.4 | Invites, members, roles, teams, deactivate/reactivate | backend developer | backend | 1.3 | Not started | – |
