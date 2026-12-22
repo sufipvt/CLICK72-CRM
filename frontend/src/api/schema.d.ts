@@ -4,6 +4,233 @@
  */
 
 export interface paths {
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in with email and password
+         * @description Public: this is how a session starts. On success sets the session cookie (HttpOnly, SameSite=Lax, Path=/) and returns whether a two-factor code is still needed. A cookie already present is ended first. Every failure gives the same 401 "Email or password is incorrect.", whether or not the email exists. Limits (docs/04 §2.3): 30 attempts per IP per 15 min and 5 failures per account+IP per 15 min → 429 RATE_LIMITED; 10 failures per account per hour lock it for 1 h → 429 ACCOUNT_LOCKED, shown only after the right password. Both carry Retry-After (seconds). Needs X-C72-Client: 1.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LoginRequest"];
+                };
+            };
+            responses: {
+                /** @description Signed in; the session cookie is set */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LoginResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Payload too large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Validation failed */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign out of this device
+         * @description Ends the current session and clears the cookie. Also works for a session still waiting for its two-factor code, so the code screen can offer Cancel. Other devices stay signed in. Needs X-C72-Client: 1.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Signed out; the cookie is cleared */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who am I, and which businesses am I in
+         * @description The signed-in user and their active memberships, each with role, permissions, timezone and country. No session → 401 UNAUTHENTICATED; a session still waiting for its two-factor code → 401 MFA_REQUIRED.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The signed-in user */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MeResponse"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -13,7 +240,7 @@ export interface paths {
         };
         /**
          * Liveness probe
-         * @description Returns ok when the API process is running without hitting external dependencies.
+         * @description Public (for the load balancer). Returns ok when the API process is running without hitting external dependencies.
          */
         get: {
             parameters: {
@@ -52,7 +279,7 @@ export interface paths {
         };
         /**
          * Readiness probe
-         * @description Verifies PostgreSQL and Redis connectivity before accepting traffic.
+         * @description Public (for the load balancer). Verifies PostgreSQL and Redis connectivity before accepting traffic.
          */
         get: {
             parameters: {
@@ -126,6 +353,58 @@ export interface components {
             status: "ok";
             /** Format: date-time */
             timestamp: string;
+        };
+        LoginRequest: {
+            /** @example owner@demo.click72.test */
+            email: string;
+            /** @example correct horse battery */
+            password: string;
+        };
+        LoginResponse: {
+            /** @description true: the password was right and the user has two-factor sign-in on. The cookie holds a session that only works for the code step (step 1.5) and logout; every other route answers 401 MFA_REQUIRED. */
+            mfaRequired: boolean;
+        };
+        MeMembership: {
+            /**
+             * @description Default country for phone numbers.
+             * @example IN
+             */
+            country: string;
+            /**
+             * @description Permission keys from shared/permissions.ts. Use them to show or hide UI; the API checks again.
+             * @example [
+             *       "leads.read",
+             *       "leads.create"
+             *     ]
+             */
+            permissions: string[];
+            /**
+             * @description Role key. System roles: owner, manager, salesperson.
+             * @example owner
+             */
+            role: string;
+            /** Format: uuid */
+            tenantId: string;
+            /** @example Demo Business */
+            tenantName: string;
+            /**
+             * @description IANA timezone; show dates in it.
+             * @example Asia/Kolkata
+             */
+            timezone: string;
+        };
+        MeResponse: {
+            /** @description Active memberships in businesses that are not closed, sorted by business name. Empty when the user belongs to no business. */
+            memberships: components["schemas"]["MeMembership"][];
+            user: {
+                email: string;
+                /** @description false: signing in works, but the email is not confirmed yet (verification arrives in step 1.3). */
+                emailVerified: boolean;
+                /** Format: uuid */
+                id: string;
+                mfaEnabled: boolean;
+                name: string;
+            };
         };
         ReadyResponse: {
             checks: {

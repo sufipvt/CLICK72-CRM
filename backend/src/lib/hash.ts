@@ -26,6 +26,14 @@ export function hashIp(ip: string): string {
   return hmacSha256Hex(env.IP_HASH_SALT, ip);
 }
 
+/**
+ * Keyed hash of an email for audit rows and Redis keys, so neither holds the address (docs/04 §8).
+ * Reuses IP_HASH_SALT with an "email:" prefix so the same string can never collide with an IP hash.
+ */
+export function hashEmail(email: string): string {
+  return hmacSha256Hex(env.IP_HASH_SALT, `email:${email.trim().toLowerCase()}`);
+}
+
 export function constantTimeEqual(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
   const bufB = Buffer.from(b);

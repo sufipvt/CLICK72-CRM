@@ -1,0 +1,175 @@
+import { audit } from "../../lib/audit";
+import { db, type TxClient } from "../../lib/db";
+import { AppError } from "../../lib/errors";
+import { hashEmail, hashIp } from "../../lib/hash";
+import { DUMMY_PASSWORD_HASH, hashPassword, needsRehash, verifyPassword } from "../../lib/password";
+import { checkBeforeAttempt, clearFailures, LOGIN_LIMITS, recordFailure } from "./login-limits";
+import {
+  createSession,
+  type NewSession,
+  type RequestMeta,
+  revokeSession,
+  revokeSessionByToken,
+} from "./session.service";
+
+/** docs/04 §2.3: one message for every failure, so a reply never says whether the email exists. */
+export const LOGIN_FAILED_MESSAGE = "Email or password is incorrect.";
+const loginFailed = () => new AppError(401, "UNAUTHENTICATED", LOGIN_FAILED_MESSAGE);
+
+type FailureReason = "unknown_email" | "wrong_password" | "inactive_user" | "locked";
+
+export interface LoginResult extends NewSession {
+  mfaRequired: boolean;
+}
+
+/**
+ * POST /auth/login (D-024). Order:
+ * 1. IP and account+IP limits (Redis)  2. look up the user  3. verify the password, against a dummy hash
+ * when there is no user  4. failure → counters, maybe lock, audit, generic 401  5. right password but locked
+ * → 429 ACCOUNT_LOCKED (only now, so the lock never reveals that an email exists)  6. success → revoke the
+ * browser's old session, new session, reset counters, audit, all in one transaction.
+ */
+export async function login(
+  input: { email: string; password: string },
+  meta: RequestMeta,
+  existingToken: string | undefined,
+): Promise<LoginResult> {
+  const email = input.email.trim().toLowerCase();
+  const emailHash = hashEmail(email);
+  const ipHash = hashIp(meta.ip ?? "unknown");
+
+  await checkBeforeAttempt(emailHash, ipHash);
+
+  const user = await db.asIdentity((tx) => tx.user.findUnique({ where: { email } }));
+  const passwordOk = await verifyPassword(input.password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
+  const now = new Date();
+
+  if (!user || !passwordOk || user.status !== "active") {
+    const reason: FailureReason = !user ? "unknown_email" : !passwordOk ? "wrong_password" : "inactive_user";
+    const accountFailures = await recordFailure(emailHash, ipHash);
+    await db.asIdentity(async (tx) => {
+      if (user) await countFailure(tx, user, accountFailures, meta, now);
+      await auditFailure(tx, { userId: user?.id ?? null, emailHash, reason, meta });
+    });
+    throw loginFailed();
+  }
+
+  if (user.lockedUntil && user.lockedUntil > now) {
+    await db.asIdentity((tx) => auditFailure(tx, { userId: user.id, emailHash, reason: "locked", meta }));
+    throw AppError.accountLocked(
+      (user.lockedUntil.getTime() - now.getTime()) / 1000,
+      "This account is locked after too many failed attempts. Try again later.",
+    );
+  }
+
+  const mfaRequired = user.mfaEnabledAt !== null;
+  // Argon2 is slow; hash outside the transaction so it holds no connection meanwhile.
+  const newHash = needsRehash(user.passwordHash) ? await hashPassword(input.password) : null;
+
+  const session = await db.asIdentity(async (tx) => {
+    if (existingToken) await revokeSessionByToken(tx, existingToken, "replaced_by_login", now);
+    const created = await createSession(tx, { userId: user.id, mfaVerified: !mfaRequired, meta, now });
+    await tx.user.update({
+      where: { id: user.id },
+      data: {
+        failedLoginCount: 0,
+        lockedUntil: null,
+        lastLoginAt: now,
+        ...(newHash ? { passwordHash: newHash } : {}),
+      },
+    });
+    await audit(tx, {
+      tenantId: null,
+      actorType: "user",
+      actorUserId: user.id,
+      action: "auth.login",
+      entityType: "session",
+      entityId: created.sessionId,
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+      requestId: meta.requestId,
+      metadata: { mfaRequired, passwordRehashed: newHash !== null },
+    });
+    return created;
+  });
+
+  await clearFailures(emailHash, ipHash);
+  return { ...session, mfaRequired };
+}
+
+/**
+ * Postgres side of the account lock. `failed_login_count` always counts, but decides the lock only when
+ * Redis was unreachable; it is reset on success and when a lock is set, so typos spread over months
+ * never add up to a lock during a Redis outage.
+ */
+async function countFailure(
+  tx: TxClient,
+  user: { id: string; lockedUntil: Date | null },
+  redisAccountFailures: number | null,
+  meta: RequestMeta,
+  now: Date,
+) {
+  const updated = await tx.user.update({
+    where: { id: user.id },
+    data: { failedLoginCount: { increment: 1 } },
+    select: { failedLoginCount: true },
+  });
+
+  const alreadyLocked = user.lockedUntil !== null && user.lockedUntil > now;
+  const limit = LOGIN_LIMITS.accountFailures.limit;
+  const reached = redisAccountFailures === null ? updated.failedLoginCount >= limit : redisAccountFailures >= limit;
+  if (alreadyLocked || !reached) return;
+
+  const lockedUntil = new Date(now.getTime() + LOGIN_LIMITS.lockMs);
+  await tx.user.update({ where: { id: user.id }, data: { lockedUntil, failedLoginCount: 0 } });
+  await audit(tx, {
+    tenantId: null,
+    actorType: "system",
+    actorUserId: user.id,
+    action: "auth.locked",
+    entityType: "user",
+    entityId: user.id,
+    ip: meta.ip,
+    userAgent: meta.userAgent,
+    requestId: meta.requestId,
+    metadata: { lockedUntil: lockedUntil.toISOString(), counter: redisAccountFailures === null ? "postgres" : "redis" },
+  });
+  // TODO(step 1.3): email the user a reset link when the account locks (docs/04 §2.3).
+}
+
+async function auditFailure(
+  tx: TxClient,
+  entry: { userId: string | null; emailHash: string; reason: FailureReason; meta: RequestMeta },
+) {
+  await audit(tx, {
+    tenantId: null,
+    actorType: "user",
+    actorUserId: entry.userId,
+    action: "auth.login_failed",
+    entityType: "user",
+    entityId: entry.userId,
+    ip: entry.meta.ip,
+    userAgent: entry.meta.userAgent,
+    requestId: entry.meta.requestId,
+    metadata: { emailHash: entry.emailHash, reason: entry.reason },
+  });
+}
+
+/** POST /auth/logout: ends this session only (also one still waiting for its MFA code). */
+export async function logout(auth: { userId: string; sessionId: string }, meta: RequestMeta): Promise<void> {
+  const now = new Date();
+  await db.asIdentity(async (tx) => {
+    await revokeSession(tx, auth.sessionId, "logout", now);
+    await audit(tx, {
+      tenantId: null,
+      actorType: "user",
+      actorUserId: auth.userId,
+      action: "auth.logout",
+      entityType: "session",
+      entityId: auth.sessionId,
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+      requestId: meta.requestId,
+    });
+  });
+}
