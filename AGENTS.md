@@ -7,14 +7,14 @@ Rules for every developer and AI agent in this repo. Claude Code reads this file
 ## Team workflow (read before every task)
 | Who | Builds | With | Touches |
 |---|---|---|---|
-| Owner (GitHub `sufipvt`) | Backend, and reviews **every** pull request | Claude Code in VS Code | `backend/`, `shared/`, `docs/`, root config, `.github/` |
+| Backend developer (GitHub `sufipvt`) | Backend, and reviews **every** pull request | Claude Code in VS Code | `backend/`, `shared/`, `docs/`, root config, `.github/` |
 | Frontend developer | Customer app and admin app | Antigravity (Gemini) | `frontend/`, `admin/` only |
 
 1. **Read [`STEPS.md`](STEPS.md) first.** Work only on a step you own whose status is `Ready`. Set it to `In progress` in your branch.
 2. **One step = one branch = one pull request.** Never push to `main`; a GitHub ruleset blocks it. Merging needs green CI.
 3. **Plan first.** List the files you will create or change and the tests, then stop and wait for the human's "go".
 4. **Backend first, then frontend.** A frontend step starts only after its backend step is merged. The frontend uses `docs/openapi.json` and the generated `src/api/schema.d.ts`; it never hand-writes API types. Each frontend step has a prompt in [`docs/prompts/`](docs/prompts/).
-5. **Stay in your folders.** If the frontend needs an API change, raise it with the owner; never patch `backend/` from a frontend step.
+5. **Stay in your folders.** If the frontend needs an API change, raise it with the backend developer; never patch `backend/` from a frontend step.
 6. **Line endings are LF** (`.gitattributes`). On Windows, use cmd syntax in cmd (`set "NAME=value"`) and PowerShell syntax in PowerShell (`$env:NAME="value"`).
 7. **Never commit `.env` files**, only `*.example`. Never paste a real `.env` into a chat, prompt or screenshot.
 8. **Before you push:** `bun run check`, and for backend work `bun run --cwd backend test` and `bun run gen:api` (commit any diff).
@@ -23,7 +23,7 @@ Rules for every developer and AI agent in this repo. Claude Code reads this file
 Multi-business SaaS CRM for small/medium businesses: capture leads → assign → log calls & remarks → schedule follow-ups → reliable reminders → track Won/Lost and team performance. Owned by Click 72. Requirement source: the Click 72 CRM Blueprint (BP §x).
 
 ## Working rules (from history.md)
-- The plan is approved; work goes step by step from `STEPS.md`, each step on the owner's go-ahead (R-1, R-2, D-022).
+- The plan is approved; work goes step by step from `STEPS.md`, each step on the backend developer's go-ahead (R-1, R-2, D-022).
 - Route change → `bun run gen:api` and commit `docs/openapi.json` + generated types (R-3).
 - Decision made or changed → add/update a D-entry in `history.md` with the *why*, same PR (R-4).
 - Nothing from BP §2.2 exclusions (AI features, call recording, WhatsApp automation, bulk messaging, IVR, auto-dialling, native apps, complex pipelines) without written approval (R-6). If asked, say so and point to `history.md`.
@@ -37,7 +37,7 @@ backend/src/app.ts          builds the Hono app (no port) — tests and scripts 
 backend/src/index.ts        starts the API; clean shutdown
 backend/src/worker.ts       BullMQ workers + repeatable jobs (separate process)
 backend/src/config/env.ts   typed env; reports every problem at once, exits
-backend/src/lib/            prisma, db (withTenant/asWorker/asPlatform), redis, logger, errors, audit,
+backend/src/lib/            prisma, db (withTenant/asIdentity/asWorker/asPlatform), redis, logger, errors, audit,
                             hash, crypto, cookies, phone, time, queue-within, idempotency, pagination
 backend/src/middleware/     request-id, security-headers, request-log, error-handler, rate-limit,
                             session, csrf, tenant, permission
@@ -77,7 +77,7 @@ docs/                       specs + openapi.json (generated)
 ### Keeping businesses apart (most important)
 - Tenant routes are `/api/v1/t/{tenantId}/…`; `requireTenant` proves an active membership on **every** request. Not a member, or a record outside the caller's scope → **404**. Member without the permission → **403**. Never read a tenant id from a body or query.
 - Every tenant-owned table has `tenant_id`, RLS `ENABLE` + `FORCE`, the `tenant_isolation` policy and composite FKs `(tenant_id, x_id)`. `bun run db:lint-rls` must pass.
-- Database access only inside `db.withTenant(ctx, tx => …)` (or `db.asWorker` / `db.asPlatform`). No Prisma calls outside them.
+- Database access only inside `db.withTenant(ctx, tx => …)` (or `db.asWorker` / `db.asPlatform`). No Prisma calls outside them. `db.asIdentity` is for identity tables only: `users`, `sessions`, and the caller's own memberships before a business is chosen (D-024).
 - New routes are picked up by the tenant-isolation suite automatically (it reads the OpenAPI route list). Never skip or mark them pending.
 
 ### Authorisation
@@ -121,7 +121,7 @@ docs/                       specs + openapi.json (generated)
 - Files ≤ ~400 lines; split by responsibility. Comments explain *why* and point to plan sections or D-numbers.
 - DB `snake_case` (Prisma `@map`), TypeScript and JSON camelCase, UUIDv7 ids, money in integer paise.
 - Schema change → Prisma schema + migration (raw SQL for RLS/grants/triggers in the same folder) + `docs/03-data-model.md`. Expand → migrate → contract.
-- `API_VERSION` in `app.ts` bumps per phase with a changelog line in the OpenAPI description; handoff note in `docs/handoff/` for each batch of API work (folder not created yet).
+- `API_VERSION` in `app.ts` bumps per phase with a changelog line in the OpenAPI description; `docs/handoff/` holds one note per backend step for the frontend developer (e.g. `docs/handoff/1.1-auth.md`).
 - Frontend: every screen has loading, empty and error states; works at 360 px; keyboard accessible; dates in the business's timezone; mutations send `Idempotency-Key` and disable the button while pending.
 - Commits: Conventional Commits. Branches: `feat|fix|chore|docs/<module>-<thing>`.
 

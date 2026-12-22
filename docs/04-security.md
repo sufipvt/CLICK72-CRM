@@ -30,16 +30,29 @@ BP §8 is mandatory: *security is part of development, not something added after
 - 32 random bytes → base64url token in cookie; Postgres `sessions` stores only `HMAC-SHA256(SESSION_PEPPER, token)`, so a leaked sessions table can't be replayed. Stored in Postgres, not Redis, so a Redis restart logs no one out.
 - Cookie `__Host-c72_sid`: `HttpOnly; Secure; SameSite=Lax; Path=/` (no Domain → host-only). Admin app: `__Host-c72_admin_sid`.
 - Idle timeout 12 h (sliding, `last_seen_at` updated at most once per 5 min), absolute 7 days. Admin app: idle 30 min, absolute 12 h.
-- Session id rotated on login, MFA step-up and privilege change. Switching business needs no new session — the business is in the URL (D-005).
+- Session id rotated on login, MFA step-up and privilege change. Switching business needs no new session — the business is in the URL (D-005). A login on a browser that still holds a live cookie revokes that session first (`revoke_reason = 'replaced_by_login'`).
+- `requireAuth` (`middleware/session.ts`) answers 401 `UNAUTHENTICATED` for a missing, unknown, revoked or expired session, or a user whose status is not `active`. A user with MFA on whose session has no `mfa_verified_at` gets 401 `MFA_REQUIRED` everywhere except logout (so the code screen can offer Cancel) and, from step 1.5, `/auth/mfa`.
 - Profile → *Active sessions* list with "sign out other devices".
 
 ### 2.3 Login protection (brute force & credential stuffing)
-- Per account+IP: 5 failures / 15 min → 15-min cooldown for that pair.
-- Per account (any IP): 10 failures / hour → account `locked_until` +1 h, email to the user with reset link.
-- Per IP: 30 login attempts / 15 min (all accounts).
-- Same generic error for wrong email/password/locked: *"Email or password is incorrect."* Constant-time path (hash a dummy password when the user doesn't exist).
-- Every failure → `audit_logs` `auth.login_failed` (email hashed, IP).
+- Per account+IP: 5 failures / 15 min → 15-min cooldown for that pair (429 `RATE_LIMITED`).
+- Per account (any IP): 10 failures / hour → account `locked_until` +1 h; email to the user with reset link (**step 1.3**, when email sending exists).
+- Per IP: 30 login attempts / 15 min (all accounts) (429 `RATE_LIMITED`).
+- Same generic error for wrong email, wrong password and an inactive account: 401 `UNAUTHENTICATED` *"Email or password is incorrect."* Constant-time path (verify against a fixed dummy argon2id hash when the user doesn't exist).
+- A locked account answers 429 `ACCOUNT_LOCKED` with `Retry-After` **only after the right password**, so the lock can't be used to find out which emails exist. A wrong password on a locked account gets the generic 401.
+- Every failure → `audit_logs` `auth.login_failed` (email hashed, IP, reason); a new lock → `auth.locked`.
 - Optional: Cloudflare Turnstile shown after 3 failures from an IP.
+
+**How it is built (step 1.1, D-024).** `modules/auth/login-limits.ts`, order per request:
+1. Per-IP attempt counter (counts every attempt), then the account+IP failure counter is read. Over either → 429 before the password is checked.
+2. User looked up; password verified (dummy hash when there is no user).
+3. Failure → both Redis failure counters +1, `users.failed_login_count` +1, audit; on reaching 10 in the hour → `locked_until = now + 1 h`, `failed_login_count = 0`, `auth.locked`. A lock already in force is not extended.
+4. Right password + `locked_until` in the future → 429 `ACCOUNT_LOCKED`.
+5. Success → old session on this browser revoked, new session, `failed_login_count = 0`, `locked_until = NULL`, account+IP and account counters cleared, `auth.login` audit — one transaction.
+
+Counters live in Redis and are keyed by hashes of the email (account) and IP, never the raw values; the account key is the email hash, so an unknown email behaves exactly like a real one. They run whatever `RATE_LIMIT_ENABLED` says. **Redis down:** each check fails open (1 s timeout, logged), and `failed_login_count ≥ 10` decides the lock instead. Because that count resets on success and on every lock, a few typos spread over months can't add up to a lock during an outage. `locked_until` is in Postgres, so a Redis restart never unlocks an account.
+
+**Unverified email:** signing in is allowed; `GET /me` reports `emailVerified: false` and the app shows a banner. Step 1.3 adds the verify flow; whether some actions need a verified email is decided there.
 
 ### 2.4 Password reset & email verification
 - `POST /auth/forgot-password` always returns 202 with the same body (no account enumeration, BP M1).
@@ -54,7 +67,7 @@ BP §8 is mandatory: *security is part of development, not something added after
 ### 2.6 Deactivation & revocation (BP §8.7)
 - Deactivate member → in one transaction: `tenant_users.status='deactivated'`, revoke that user's sessions **whose active tenant is this tenant**, cancel their pending reminders, hand over open leads/follow-ups (01-scope §5.5), audit.
 - Platform suspension of a tenant → every request for that tenant returns `403 TENANT_SUSPENDED` (checked by `requireTenant` on every request — no caching longer than 30 s).
-- Auth caching: guard may cache session lookup ≤ 30 s **in-process** keyed by token hash; any revoke publishes `NOTIFY session_revoked` to drop caches instantly.
+- Auth caching: guard may cache session lookup ≤ 30 s **in-process** keyed by token hash; any revoke publishes `NOTIFY session_revoked` to drop caches instantly. **Not built yet** (D-024): every request reads Postgres until measurements show the need.
 
 ## 3. Authorisation (BP §3.5, §8.2)
 
@@ -69,7 +82,7 @@ Every protected operation answers BP's five questions, in this order, **server-s
 | 5 | May access this record? | `<Module>Policy` in the service (`scope()` for lists, `assertCan()` for single records) + RLS underneath |
 
 Rules:
-- **Deny by default.** A route registered without `requirePermission(...)` or an explicit `public()` marker fails the route-audit test (it walks `app.routes`).
+- **Deny by default.** A route registered without `requirePermission(...)` or an explicit `public()` marker fails the route-audit test (`backend/tests/route-audit.test.ts`). Routes spread a marker from `middleware/access.ts` into `createRoute` (`access.public()`, `access.session()`, `access.sessionOrMfaPending()`; step 1.2 adds `access.permission(key)`). The marker is written into the OpenAPI document as `x-c72-access` and carries the middleware that enforces it. The test fails for any OpenAPI operation without a known marker, and for any route in `app.routes` that is not in the OpenAPI document (only `GET /openapi` is allowed).
 - Out-of-scope / cross-tenant ids → **404**, not 403.
 - Bulk operations check **each** id; the response reports per-id results.
 - Never authorise on data the client sent (role, tenant id, owner id) — always re-read from the DB.
@@ -175,7 +188,7 @@ Seeds tenants A and B with users of every role, then for **every route in the Op
 ## 11. Audit logging (BP §8.8)
 
 Events (all with actor, tenant, IP, request id, safe metadata):
-`auth.login_succeeded` (admins + first login from new device) · `auth.login_failed` · `auth.locked` · `auth.password_changed` · `auth.password_reset_requested/completed` · `auth.mfa_enabled/disabled` · `session.revoked` · `user.invited` · `user.joined` · `user.role_changed` · `user.deactivated/reactivated` · `team.*` · `lead.created` · `lead.updated` (field names only) · `lead.status_changed` · `lead.assigned/reassigned/bulk_assigned` · `lead.archived/restored/merged` · `lead.duplicate_forced` · `export.leads` · `integration.connected/disconnected/key_rotated/paused` · `settings.updated` · `subscription.*` · `support.grant_requested/approved/used/expired` · `platform.*`.
+`auth.login` (every successful sign-in, tenant NULL) · `auth.logout` · `auth.login_failed` (email hashed) · `auth.locked` · `auth.password_changed` · `auth.password_reset_requested/completed` · `auth.mfa_enabled/disabled` · `session.revoked` · `user.invited` · `user.joined` · `user.role_changed` · `user.deactivated/reactivated` · `team.*` · `lead.created` · `lead.updated` (field names only) · `lead.status_changed` · `lead.assigned/reassigned/bulk_assigned` · `lead.archived/restored/merged` · `lead.duplicate_forced` · `export.leads` · `integration.connected/disconnected/key_rotated/paused` · `settings.updated` · `subscription.*` · `support.grant_requested/approved/used/expired` · `platform.*`.
 
 Append-only at DB level (§4 of 03-data-model). Owners can view and filter the tenant audit log; nobody can edit or delete it.
 

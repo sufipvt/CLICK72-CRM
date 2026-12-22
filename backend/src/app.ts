@@ -4,21 +4,32 @@ import { env } from "./config/env";
 import { db } from "./lib/db";
 import { AppError, errorResponses } from "./lib/errors";
 import { pingRedis } from "./lib/redis";
+import { access } from "./middleware/access";
 import { csrfMiddleware } from "./middleware/csrf";
 import { handleError, handleNotFound, zodValidationHook } from "./middleware/error-handler";
 import { rateLimitMiddleware } from "./middleware/rate-limit";
 import { type AppVariables, requestIdMiddleware } from "./middleware/request-id";
 import { requestLogMiddleware } from "./middleware/request-log";
 import { securityHeadersMiddleware } from "./middleware/security-headers";
+import { authRoutes } from "./modules/auth/auth.routes";
+import { meRoutes } from "./modules/me/me.routes";
 
-export const API_VERSION = "0.1.0";
+export const API_VERSION = "0.2.0";
 
 export const OPENAPI_CONFIG = {
   openapi: "3.1.0",
   info: {
     title: "Click 72 CRM API",
     version: API_VERSION,
-    description: "Click 72 CRM backend API. Phase 0: foundation, health/readiness probes, and error envelope.",
+    description: [
+      "Click 72 CRM backend API.",
+      "",
+      "Every operation carries `x-c72-access` (public, session, session-or-mfa-pending): who may call it.",
+      "",
+      "Changelog:",
+      "- 0.2.0 (step 1.1): POST /api/v1/auth/login, POST /api/v1/auth/logout, GET /api/v1/me.",
+      "- 0.1.0 (Phase 0): health/readiness probes and the error envelope.",
+    ].join("\n"),
   },
   servers: [{ url: "/" }],
 };
@@ -66,11 +77,13 @@ const ReadyResponseSchema = z
   .openapi("ReadyResponse");
 
 const healthRoute = createRoute({
+  ...access.public(),
   method: "get",
   path: "/health",
   tags: ["Health"],
   summary: "Liveness probe",
-  description: "Returns ok when the API process is running without hitting external dependencies.",
+  description:
+    "Public (for the load balancer). Returns ok when the API process is running without hitting external dependencies.",
   responses: {
     200: {
       description: "API process is alive",
@@ -84,11 +97,12 @@ const healthRoute = createRoute({
 });
 
 const readyRoute = createRoute({
+  ...access.public(),
   method: "get",
   path: "/ready",
   tags: ["Health"],
   summary: "Readiness probe",
-  description: "Verifies PostgreSQL and Redis connectivity before accepting traffic.",
+  description: "Public (for the load balancer). Verifies PostgreSQL and Redis connectivity before accepting traffic.",
   responses: {
     200: {
       description: "Dependencies are reachable",
@@ -124,6 +138,9 @@ app.openapi(readyRoute, async (c) => {
     200,
   );
 });
+
+app.route("/", authRoutes);
+app.route("/", meRoutes);
 
 if (env.NODE_ENV !== "production") {
   app.doc31("/openapi", OPENAPI_CONFIG);
