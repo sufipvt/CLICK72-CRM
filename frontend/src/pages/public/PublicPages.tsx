@@ -39,21 +39,6 @@ function AuthPlaceholderShell({ title, description, children }: AuthShellProps) 
   );
 }
 
-export function LoginPage() {
-  return (
-    <AuthPlaceholderShell
-      title="Sign in"
-      description="Placeholder login screen. Authentication endpoints will be wired after Phase 1."
-    >
-      <div className="flex flex-col gap-2">
-        <Button asChild className="min-h-11 w-full">
-          <Link to="/t/demo/dashboard">Open workspace shell</Link>
-        </Button>
-      </div>
-    </AuthPlaceholderShell>
-  );
-}
-
 export function RegisterPage() {
   return <AuthPlaceholderShell title="Create account" description="Placeholder business registration screen." />;
 }
