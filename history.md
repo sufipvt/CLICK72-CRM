@@ -68,6 +68,9 @@ Format: **ID — decision.** *Why.* Status (`Proposed` = our choice, owner may o
   - **Email hashing.** `hashEmail` (audit `emailHash`, Redis login keys) is an HMAC keyed with the existing `IP_HASH_SALT`, with an `email:` prefix so an email hash can never equal an IP hash. Kept on purpose (backend developer): one fewer secret to provision and rotate; both values are lookup keys of the same sensitivity, never credentials.
   - **Route markers.** `access.public()` / `access.session()` / `access.sessionOrMfaPending()` go into `createRoute`, appear in OpenAPI as `x-c72-access` and carry their middleware; the route-audit test reads the document and `app.routes`. Step 1.2 adds `access.permission(key)`.
 
+### Ponytail plugin for Claude Code (2026-12-22)
+- **D-025 — The Ponytail plugin is on for everyone who opens this repo in Claude Code, pinned to v5.4.0 in `.claude/settings.json`.** It tells the agent to write the smallest complete change and to reuse what the repo already has. Where it disagrees with `AGENTS.md`, `AGENTS.md` wins. It is third-party code that runs hooks on the developer's machine, so it is pinned to a tag: read the hook changes before raising the version. It needs Node on the PATH. Antigravity does not read this file, so the frontend workflow is unchanged. *Proposed (backend developer).*
+
 ### Earlier ideas that were replaced (kept for the record)
 - pg-boss queue → D-003. NestJS → D-002. Next.js with rewrites → D-011 + Caddy (D-008). RFC 9457 errors → D-007. Session-held active tenant → D-005. Separate ADR files → this log.
 
