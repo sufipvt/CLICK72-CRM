@@ -41,8 +41,10 @@ export function parseApiError(input: unknown, status?: number): ParsedApiError {
     return input.parsed;
   }
 
+  // Only the API's envelope counts. Any other thrown value (a JavaScript Error from our own code,
+  // a network TypeError) falls through to the generic message, so code errors never reach the user.
   const envelope =
-    typeof input === "object" && input !== null && "error" in input ? (input as { error?: unknown }).error : input;
+    typeof input === "object" && input !== null && "error" in input ? (input as { error?: unknown }).error : undefined;
 
   if (typeof envelope === "object" && envelope !== null) {
     const raw = envelope as {
