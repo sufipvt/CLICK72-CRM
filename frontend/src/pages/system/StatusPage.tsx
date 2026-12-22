@@ -25,7 +25,7 @@ export function StatusPage({ title, code, description }: StatusPageProps) {
             <Link to="/login">Go to login</Link>
           </Button>
           <Button variant="outline" asChild className="min-h-11">
-            <Link to="/t/demo/dashboard">Workspace</Link>
+            <Link to="/">Workspace</Link>
           </Button>
         </CardContent>
       </Card>

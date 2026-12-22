@@ -1,6 +1,7 @@
-import { createBrowserRouter, Navigate } from "react-router";
+import { createBrowserRouter, Navigate, Outlet } from "react-router";
 import { AppShell } from "@/components/layout/AppShell";
 import { LoadingState } from "@/components/states/LoadingState";
+import { HomeRedirect, RequireTenantAccess } from "@/features/auth/AuthGuards";
 import { RouteErrorBoundary } from "@/pages/system/RouteErrorBoundary";
 
 function HydrateFallback() {
@@ -11,118 +12,124 @@ function HydrateFallback() {
   );
 }
 
+function RootLayout() {
+  return <Outlet />;
+}
+
 export const router = createBrowserRouter([
   {
-    path: "/",
-    element: <Navigate to="/login" replace />,
+    element: <RootLayout />,
     HydrateFallback,
     errorElement: <RouteErrorBoundary />,
-  },
-  {
-    path: "/login",
-    errorElement: <RouteErrorBoundary />,
-    lazy: async () => ({ Component: (await import("@/pages/public/PublicPages")).LoginPage }),
-  },
-  {
-    path: "/register",
-    errorElement: <RouteErrorBoundary />,
-    lazy: async () => ({ Component: (await import("@/pages/public/PublicPages")).RegisterPage }),
-  },
-  {
-    path: "/verify-email",
-    errorElement: <RouteErrorBoundary />,
-    lazy: async () => ({ Component: (await import("@/pages/public/PublicPages")).VerifyEmailPage }),
-  },
-  {
-    path: "/forgot-password",
-    errorElement: <RouteErrorBoundary />,
-    lazy: async () => ({ Component: (await import("@/pages/public/PublicPages")).ForgotPasswordPage }),
-  },
-  {
-    path: "/reset-password",
-    errorElement: <RouteErrorBoundary />,
-    lazy: async () => ({ Component: (await import("@/pages/public/PublicPages")).ResetPasswordPage }),
-  },
-  {
-    path: "/accept-invite",
-    errorElement: <RouteErrorBoundary />,
-    lazy: async () => ({ Component: (await import("@/pages/public/PublicPages")).AcceptInvitePage }),
-  },
-  {
-    path: "/t/:tenantId",
-    element: <AppShell />,
-    errorElement: <RouteErrorBoundary />,
     children: [
-      { index: true, element: <Navigate to="dashboard" replace /> },
       {
-        path: "dashboard",
-        lazy: async () => ({ Component: (await import("@/pages/tenant/DashboardPage")).DashboardPage }),
+        path: "/",
+        element: <HomeRedirect />,
       },
       {
-        path: "leads",
-        lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).LeadsPage }),
+        path: "/login",
+        lazy: async () => ({ Component: (await import("@/pages/public/LoginPage")).LoginPage }),
       },
       {
-        path: "leads/new",
-        lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).LeadNewPage }),
+        path: "/select-business",
+        lazy: async () => ({ Component: (await import("@/pages/public/SelectBusinessPage")).SelectBusinessPage }),
       },
       {
-        path: "leads/:leadId",
-        lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).LeadDetailPage }),
+        path: "/register",
+        lazy: async () => ({ Component: (await import("@/pages/public/PublicPages")).RegisterPage }),
       },
       {
-        path: "follow-ups",
-        lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).FollowUpsPage }),
+        path: "/verify-email",
+        lazy: async () => ({ Component: (await import("@/pages/public/PublicPages")).VerifyEmailPage }),
       },
       {
-        path: "employees",
-        lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).EmployeesPage }),
+        path: "/forgot-password",
+        lazy: async () => ({ Component: (await import("@/pages/public/PublicPages")).ForgotPasswordPage }),
       },
       {
-        path: "reports",
-        lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).ReportsPage }),
+        path: "/reset-password",
+        lazy: async () => ({ Component: (await import("@/pages/public/PublicPages")).ResetPasswordPage }),
       },
       {
-        path: "integrations",
-        lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).IntegrationsPage }),
+        path: "/accept-invite",
+        lazy: async () => ({ Component: (await import("@/pages/public/PublicPages")).AcceptInvitePage }),
       },
       {
-        path: "settings",
-        lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).SettingsPage }),
+        path: "/t/:tenantId",
+        element: <RequireTenantAccess />,
+        children: [
+          {
+            element: <AppShell />,
+            children: [
+              { index: true, element: <Navigate to="dashboard" replace /> },
+              {
+                path: "dashboard",
+                lazy: async () => ({ Component: (await import("@/pages/tenant/DashboardPage")).DashboardPage }),
+              },
+              {
+                path: "leads",
+                lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).LeadsPage }),
+              },
+              {
+                path: "leads/new",
+                lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).LeadNewPage }),
+              },
+              {
+                path: "leads/:leadId",
+                lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).LeadDetailPage }),
+              },
+              {
+                path: "follow-ups",
+                lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).FollowUpsPage }),
+              },
+              {
+                path: "employees",
+                lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).EmployeesPage }),
+              },
+              {
+                path: "reports",
+                lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).ReportsPage }),
+              },
+              {
+                path: "integrations",
+                lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).IntegrationsPage }),
+              },
+              {
+                path: "settings",
+                lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).SettingsPage }),
+              },
+              {
+                path: "notifications",
+                lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).NotificationsPage }),
+              },
+              {
+                path: "profile",
+                lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).ProfilePage }),
+              },
+            ],
+          },
+        ],
       },
       {
-        path: "notifications",
-        lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).NotificationsPage }),
+        path: "/403",
+        lazy: async () => ({ Component: (await import("@/pages/system/SystemPages")).ForbiddenPage }),
       },
       {
-        path: "profile",
-        lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).ProfilePage }),
+        path: "/404",
+        lazy: async () => ({ Component: (await import("@/pages/system/SystemPages")).NotFoundPage }),
+      },
+      {
+        path: "/500",
+        lazy: async () => ({ Component: (await import("@/pages/system/SystemPages")).ErrorPage }),
+      },
+      {
+        path: "/maintenance",
+        lazy: async () => ({ Component: (await import("@/pages/system/SystemPages")).MaintenancePage }),
+      },
+      {
+        path: "*",
+        lazy: async () => ({ Component: (await import("@/pages/system/SystemPages")).NotFoundPage }),
       },
     ],
-  },
-  {
-    path: "/403",
-    errorElement: <RouteErrorBoundary />,
-    lazy: async () => ({ Component: (await import("@/pages/system/SystemPages")).ForbiddenPage }),
-  },
-  {
-    path: "/404",
-    errorElement: <RouteErrorBoundary />,
-    lazy: async () => ({ Component: (await import("@/pages/system/SystemPages")).NotFoundPage }),
-  },
-  {
-    path: "/500",
-    errorElement: <RouteErrorBoundary />,
-    lazy: async () => ({ Component: (await import("@/pages/system/SystemPages")).ErrorPage }),
-  },
-  {
-    path: "/maintenance",
-    errorElement: <RouteErrorBoundary />,
-    lazy: async () => ({ Component: (await import("@/pages/system/SystemPages")).MaintenancePage }),
-  },
-  {
-    path: "*",
-    errorElement: <RouteErrorBoundary />,
-    lazy: async () => ({ Component: (await import("@/pages/system/SystemPages")).NotFoundPage }),
   },
 ]);
