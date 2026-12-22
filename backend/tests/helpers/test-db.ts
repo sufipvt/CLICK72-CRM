@@ -32,7 +32,9 @@ export async function resetTestTables(client: Client): Promise<void> {
   await client.query("BEGIN");
   try {
     await client.query("CREATE TEMP TABLE kept_roles ON COMMIT DROP AS SELECT * FROM roles WHERE tenant_id IS NULL");
-    await client.query("TRUNCATE TABLE tenants, users, platform_admins, webhook_events, audit_logs CASCADE");
+    await client.query(
+      "TRUNCATE TABLE tenants, users, platform_admins, webhook_events, audit_logs, idempotency_keys CASCADE",
+    );
     await client.query("INSERT INTO roles SELECT * FROM kept_roles");
     await client.query("COMMIT");
   } catch (err) {

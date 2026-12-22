@@ -2,7 +2,8 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 import { z } from "zod";
 import { env } from "../config/env";
-import { PrismaClient } from "../generated/prisma";
+import { Prisma, PrismaClient } from "../generated/prisma";
+import { AppError } from "./errors";
 
 const uuidSchema = z.string().uuid();
 
@@ -147,3 +148,16 @@ export const db = {
   ping: pingDb,
   close: closeDb,
 };
+
+/**
+ * Turns a unique-constraint failure (Prisma P2002) into 409 CONFLICT with a plain message. Services pre-check
+ * names first; this covers two requests racing past the check.
+ */
+export async function conflictOnDuplicate<T>(work: Promise<T>, message: string): Promise<T> {
+  try {
+    return await work;
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") throw AppError.conflict(message);
+    throw err;
+  }
+}

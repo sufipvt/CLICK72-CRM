@@ -97,9 +97,16 @@ Every non-2xx response:
 ### Business settings — `/t/{tenantId}`
 | GET | `/t/{tenantId}` | any member | business profile |
 | PATCH | `/t/{tenantId}` | `settings.manage` | name, contacts, timezone, country, settings |
-| POST | `/t/{tenantId}/logo` | `settings.manage` | multipart ≤ 1 MB |
+| POST | `/t/{tenantId}/logo` | `settings.manage` | multipart ≤ 1 MB — **not built yet** (needs object storage) |
 | GET · POST · PATCH | `/t/{tenantId}/lost-reasons[/{id}]` | read: member · write: `settings.manage` | no delete (deactivate) |
 | GET · POST · PATCH | `/t/{tenantId}/lead-sources[/{id}]` | read: member · write: `settings.manage` | auto-assign settings |
+
+Every business route first answers the access rules in docs/04 §3 (404 outside the business, 403 `TENANT_SUSPENDED` / `TENANT_READ_ONLY` / `FORBIDDEN`). Shapes (step 1.2; `docs/openapi.json` is the source of truth):
+- **Profile** `{ id, name, businessEmail|null, businessPhone|null, timezone, defaultCountry, address|null, status, settings }`; `address` = `{ line1?, line2?, city?, state?, postalCode? }`; `settings` = `{ reminderDefaultMin, duplicatePolicy, allowManagerExport, mfaRequired, leadNumberPrefix }` with defaults filled in.
+- **PATCH profile**: any subset of those fields except `id`/`status`; `settings` keys merge into the stored ones; unknown keys → 422. Timezone: a named IANA zone (`Area/City`) or `UTC`, no offsets; old names stored as current. Country: ISO 3166-1 alpha-2 in capitals. Returns the profile.
+- **Lost reason** `{ id, label, requiresNote, isActive, sortOrder, isSystemKey: "duplicate"|"invalid_enquiry"|null }`. POST `{ label, requiresNote?, sortOrder? }` (Idempotency-Key; sortOrder defaults to the end). PATCH `{ label?, requiresNote?, isActive?, sortOrder? }`; `isActive: false` on a system reason → 422.
+- **Lead source** `{ id, name, type, status: "active"|"inactive", autoAssignMode: "none"|"round_robin"|"fixed_user", autoAssignTeamId|null, autoAssignUserId|null }` (`autoAssignUserId` is a membership id). POST `{ name, type, status?, autoAssignMode?, autoAssignTeamId?, autoAssignUserId? }` (Idempotency-Key); PATCH the same fields, all optional. round_robin needs a team of this business, fixed_user an active member; otherwise 422 with `fields`.
+- Lists are `{ items, nextCursor: null }` (short lists, no paging). Same name or label in any case → 409 `CONFLICT`. Writes are audited (`tenant.updated`, `lost_reason.*`, `lead_source.*`).
 
 ### People
 | GET | `/t/{tenantId}/members` | `user.view` | filters: role, status, team |

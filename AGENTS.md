@@ -81,7 +81,7 @@ docs/                       specs + openapi.json (generated)
 - New routes are picked up by the tenant-isolation suite automatically (it reads the OpenAPI route list). Never skip or mark them pending.
 
 ### Authorisation
-- Every route has `requirePermission('<key>')` or an explicit `public()` marker; the route-audit test fails otherwise.
+- Every route spreads a marker from `middleware/access.ts` into `createRoute`: `access.public()`, `access.session()`, or for `/t/{tenantId}` routes `access.member()` / `access.permission('<key>')` (D-026). The route-audit test fails otherwise.
 - Record scope (own / team / all) lives in `<feature>.policy.ts` (`scopeWhere(ctx)` for lists, `assertCan(ctx, record)` for one). No ad-hoc `if (role === "manager")` in routes or services.
 - Bulk endpoints check every id. Hiding UI is never security.
 

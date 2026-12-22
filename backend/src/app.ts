@@ -12,9 +12,12 @@ import { type AppVariables, requestIdMiddleware } from "./middleware/request-id"
 import { requestLogMiddleware } from "./middleware/request-log";
 import { securityHeadersMiddleware } from "./middleware/security-headers";
 import { authRoutes } from "./modules/auth/auth.routes";
+import { leadSourceRoutes } from "./modules/lead-sources/lead-sources.routes";
+import { lostReasonRoutes } from "./modules/lost-reasons/lost-reasons.routes";
 import { meRoutes } from "./modules/me/me.routes";
+import { tenantRoutes } from "./modules/tenant/tenant.routes";
 
-export const API_VERSION = "0.2.0";
+export const API_VERSION = "0.3.0";
 
 export const OPENAPI_CONFIG = {
   openapi: "3.1.0",
@@ -24,9 +27,12 @@ export const OPENAPI_CONFIG = {
     description: [
       "Click 72 CRM backend API.",
       "",
-      "Every operation carries `x-c72-access` (public, session, session-or-mfa-pending): who may call it.",
+      "Every operation carries `x-c72-access`: who may call it. public · session · session-or-mfa-pending ·",
+      "member (any active member of the business in {tenantId}) · permission:<key> (a member whose role has <key>).",
       "",
       "Changelog:",
+      "- 0.3.0 (step 1.2): business access checks on /api/v1/t/{tenantId}/…; GET/PATCH /api/v1/t/{tenantId}; " +
+        "GET/POST /api/v1/t/{tenantId}/lost-reasons, PATCH …/lost-reasons/{id}; GET/POST …/lead-sources, PATCH …/lead-sources/{id}.",
       "- 0.2.0 (step 1.1): POST /api/v1/auth/login, POST /api/v1/auth/logout, GET /api/v1/me.",
       "- 0.1.0 (Phase 0): health/readiness probes and the error envelope.",
     ].join("\n"),
@@ -141,6 +147,9 @@ app.openapi(readyRoute, async (c) => {
 
 app.route("/", authRoutes);
 app.route("/", meRoutes);
+app.route("/", tenantRoutes);
+app.route("/", lostReasonRoutes);
+app.route("/", leadSourceRoutes);
 
 if (env.NODE_ENV !== "production") {
   app.doc31("/openapi", OPENAPI_CONFIG);

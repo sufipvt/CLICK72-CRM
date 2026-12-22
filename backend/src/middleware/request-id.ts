@@ -9,9 +9,22 @@ export type AuthContext = {
   mfaPending: boolean;
 };
 
+/** Set by `requireTenant` (middleware/tenant.ts): the caller's active membership in the business in the URL. */
+export type TenantAccess = {
+  tenantId: string;
+  userId: string;
+  /** `tenant_users.id`: the id leads and lead sources point at. */
+  membershipId: string;
+  roleKey: string;
+  permissions: readonly string[];
+  timezone: string;
+  defaultCountry: string;
+};
+
 export type AppVariables = {
   requestId: string;
   auth?: AuthContext;
+  tenant?: TenantAccess;
 };
 
 const SAFE_REQUEST_ID = /^[A-Za-z0-9._-]{8,128}$/;

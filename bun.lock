@@ -88,6 +88,9 @@
     },
     "shared": {
       "name": "@click72/shared",
+      "dependencies": {
+        "zod": "^4.0.0",
+      },
     },
   },
   "packages": {

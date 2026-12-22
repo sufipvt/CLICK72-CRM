@@ -9,7 +9,9 @@ import { resetTestTables } from "./test-db";
 export const SEED_PASSWORD = "seed-test-password";
 export const DEMO_OWNER = "owner@demo.click72.test";
 export const DEMO_MANAGER = "manager@demo.click72.test";
+export const DEMO_SALES = "sales1@demo.click72.test";
 export const SECOND_OWNER = "owner@second.click72.test";
+export const SECOND_SALES = "sales1@second.click72.test";
 export const DEFAULT_IP = "203.0.113.10";
 
 /** Empty tables, seeded businesses, no login counters left from another test. */
@@ -89,4 +91,19 @@ export async function userId(admin: Client, email: string): Promise<string> {
   const { rows } = await admin.query<{ id: string }>("SELECT id FROM users WHERE email = $1", [email]);
   if (!rows[0]) throw new Error(`No user ${email}`);
   return rows[0].id;
+}
+
+export interface ApiError {
+  error: { code: string; message: string; fields?: { path: string; message: string }[]; requestId: string };
+}
+
+/** Status and parsed JSON body (null for an empty body). */
+export async function callJson<T = unknown>(
+  method: string,
+  path: string,
+  opts: CallOptions = {},
+): Promise<{ status: number; body: T; text: string }> {
+  const res = await call(method, path, opts);
+  const text = await res.text();
+  return { status: res.status, body: (text ? JSON.parse(text) : null) as T, text };
 }

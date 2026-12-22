@@ -62,12 +62,12 @@ CREATE POLICY tenant_isolation ON <t> FOR ALL TO c72_app
 | slug | citext UNIQUE | for URLs / lead-number prefix option |
 | business_email | citext | |
 | business_phone | text | E.164 |
-| timezone | text NOT NULL DEFAULT 'Asia/Kolkata' | IANA, validated |
-| default_country | char(2) NOT NULL DEFAULT 'IN' | phone parsing |
+| timezone | text NOT NULL DEFAULT 'Asia/Kolkata' | IANA, validated; old names stored as current (`Asia/Calcutta` → `Asia/Kolkata`, D-026) |
+| default_country | char(2) NOT NULL DEFAULT 'IN' | ISO 3166-1 alpha-2; phone parsing |
 | address | jsonb | optional |
 | logo_object_key | text | private bucket |
 | status | text CHECK IN ('trial','active','past_due','read_only','suspended','closed') | drives access (13-billing) |
-| settings | jsonb NOT NULL DEFAULT '{}' | validated by zod: reminder_default_min, duplicate_policy, allow_manager_export, mfa_required, lead_number_prefix |
+| settings | jsonb NOT NULL DEFAULT '{}' | camelCase keys, schema `TenantSettingsSchema` in `shared/src/settings.ts`: `reminderDefaultMin` (60), `duplicatePolicy` (`note_only` \| `reopen`), `allowManagerExport` (false), `mfaRequired` (false), `leadNumberPrefix` (`C72-LEAD`). Unset keys read as the default; PATCH merges key by key (D-026) |
 | closed_at, created_at, updated_at | timestamptz | |
 
 > `tenants` has RLS too (`id = app_tenant_id()` for `c72_app`) so a tenant can read only itself.
@@ -124,9 +124,9 @@ Extra policy (step 1.1, D-024): `tenant_users_self_select` — `FOR SELECT TO c7
 
 ### 3.3 Leads (RLS)
 
-**`lead_sources`** — id · tenant_id · name · type CHECK IN ('manual','website','google_ads','meta','zapier','import','other') · status ('active','inactive') · auto_assign_mode ('none','round_robin','fixed_user') · auto_assign_team_id · auto_assign_user_id · UNIQUE(tenant_id, name). New businesses start with `DEFAULT_LEAD_SOURCES` from `shared/src/defaults.ts`.
+**`lead_sources`** — id · tenant_id · name · type CHECK IN ('manual','website','google_ads','meta','zapier','import','other') · status ('active','inactive') · auto_assign_mode ('none','round_robin','fixed_user') · auto_assign_team_id · auto_assign_user_id (a `tenant_users` id) · UNIQUE(tenant_id, name) · composite FKs `(tenant_id, auto_assign_team_id) → teams`, `(tenant_id, auto_assign_user_id) → tenant_users`, ON DELETE RESTRICT (D-026). New businesses start with `DEFAULT_LEAD_SOURCES` from `shared/src/defaults.ts`.
 
-**`lost_reasons`** — id · tenant_id · label · requires_note bool · is_active · sort_order · is_system_key text NULL ('duplicate','invalid_enquiry' are used by the conversion formula) · UNIQUE(tenant_id, label). New businesses start with `DEFAULT_LOST_REASONS` from `shared/src/defaults.ts`.
+**`lost_reasons`** — id · tenant_id · label · requires_note bool · is_active · sort_order · is_system_key text NULL ('duplicate','invalid_enquiry' are used by the conversion formula, so those rows can be renamed but never deactivated, D-026) · UNIQUE(tenant_id, label). New businesses start with `DEFAULT_LOST_REASONS` from `shared/src/defaults.ts`.
 
 **`tenant_counters`** — tenant_id · key ('lead_number') · value bigint · PK(tenant_id, key). Incremented with `UPDATE … SET value = value + 1 RETURNING value` inside the lead-insert transaction (row lock serialises per tenant, no gaps on rollback is not required).
 

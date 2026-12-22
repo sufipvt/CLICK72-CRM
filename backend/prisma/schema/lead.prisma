@@ -8,9 +8,11 @@ model LeadSource {
   autoAssignTeamId String? @map("auto_assign_team_id") @db.Uuid
   autoAssignUserId String? @map("auto_assign_user_id") @db.Uuid
 
-  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  leads     Lead[]
-  enquiries LeadEnquiry[]
+  tenant         Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  autoAssignTeam Team?         @relation("LeadSourceAutoAssignTeam", fields: [tenantId, autoAssignTeamId], references: [tenantId, id], onDelete: Restrict)
+  autoAssignUser TenantUser?   @relation("LeadSourceAutoAssignUser", fields: [tenantId, autoAssignUserId], references: [tenantId, id], onDelete: Restrict)
+  leads          Lead[]
+  enquiries      LeadEnquiry[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
