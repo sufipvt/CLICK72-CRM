@@ -3,6 +3,7 @@ import { runSeed } from "../../scripts/seed";
 import { app } from "../../src/app";
 import { getSessionCookieName } from "../../src/lib/cookies";
 import { redis } from "../../src/lib/redis";
+import { ACCOUNT_KEY_PREFIX } from "../../src/modules/auth/account-limits";
 import { LOGIN_KEY_PREFIX } from "../../src/modules/auth/login-limits";
 import { resetTestTables } from "./test-db";
 
@@ -14,7 +15,7 @@ export const SECOND_OWNER = "owner@second.click72.test";
 export const SECOND_SALES = "sales1@second.click72.test";
 export const DEFAULT_IP = "203.0.113.10";
 
-/** Empty tables, seeded businesses, no login counters left from another test. */
+/** Empty tables, seeded businesses, no login or account-limit counters left from another test. */
 export async function freshSeed(admin: Client): Promise<void> {
   await resetTestTables(admin);
   await clearLoginCounters();
@@ -23,12 +24,14 @@ export async function freshSeed(admin: Client): Promise<void> {
 
 export async function clearLoginCounters(): Promise<void> {
   if (redis.status === "wait") await redis.connect();
-  let cursor = "0";
-  do {
-    const [next, keys] = await redis.scan(cursor, "MATCH", `${LOGIN_KEY_PREFIX}*`, "COUNT", 500);
-    if (keys.length > 0) await redis.del(...keys);
-    cursor = next;
-  } while (cursor !== "0");
+  for (const prefix of [LOGIN_KEY_PREFIX, ACCOUNT_KEY_PREFIX]) {
+    let cursor = "0";
+    do {
+      const [next, keys] = await redis.scan(cursor, "MATCH", `${prefix}*`, "COUNT", 500);
+      if (keys.length > 0) await redis.del(...keys);
+      cursor = next;
+    } while (cursor !== "0");
+  }
 }
 
 export interface CallOptions {

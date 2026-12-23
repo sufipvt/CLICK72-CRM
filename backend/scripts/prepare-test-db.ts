@@ -1,7 +1,9 @@
 import { resolve } from "node:path";
 import { config as loadDotenv } from "dotenv";
 import { Client } from "pg";
+import { loadTestEnv } from "./lib/test-env";
 
+loadTestEnv();
 loadDotenv({ path: resolve(import.meta.dir, "../.env") });
 loadDotenv({ path: resolve(import.meta.dir, "../../.env") });
 

@@ -3,6 +3,8 @@ import { env } from "./config/env";
 import { db } from "./lib/db";
 import { logger } from "./lib/logger";
 import { closeRedis, createBullMqConnection } from "./lib/redis";
+import { AUTH_EMAIL_BACKOFF_MS, AUTH_EMAIL_QUEUE, type AuthEmailJob } from "./modules/auth/auth-email.queue";
+import { processAuthEmail } from "./modules/auth/auth-email.worker";
 
 const bullConnection = createBullMqConnection();
 
@@ -21,7 +23,22 @@ maintenanceWorker.on("failed", (job, err) => {
   logger.error({ jobId: job?.id, jobName: job?.name, err }, "Maintenance job failed");
 });
 
-const workers = [maintenanceWorker];
+// docs/06 §2: concurrency 5; retries 30 s, 2 m, 10 m (D-027).
+const authEmailWorker = new Worker<AuthEmailJob>(AUTH_EMAIL_QUEUE, (job) => processAuthEmail(job.data), {
+  connection: bullConnection,
+  concurrency: 5,
+  settings: {
+    backoffStrategy: (attemptsMade) =>
+      AUTH_EMAIL_BACKOFF_MS[Math.min(attemptsMade, AUTH_EMAIL_BACKOFF_MS.length) - 1] ?? AUTH_EMAIL_BACKOFF_MS[0],
+  },
+});
+
+// Job data holds an encrypted token: log the id and kind only.
+authEmailWorker.on("failed", (job, err) => {
+  logger.error({ jobId: job?.id, kind: job?.data.kind, attemptsMade: job?.attemptsMade, err }, "Auth email job failed");
+});
+
+const workers = [maintenanceWorker, authEmailWorker];
 
 logger.info({ env: env.NODE_ENV, queues: workers.map((w) => w.name) }, "Click72 Worker started");
 

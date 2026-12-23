@@ -48,12 +48,14 @@ const envSchema = z.object({
   // Rate limiting
   RATE_LIMIT_ENABLED: booleanString.default(true),
 
-  // Email (Mailpit locally / Resend in production)
-  EMAIL_PROVIDER: z.enum(["smtp", "resend"]).default("smtp"),
+  // Email, sent by the worker only (D-027): Mailpit's HTTP API locally, Resend in production
+  EMAIL_PROVIDER: z.enum(["mailpit", "resend"]).default("mailpit"),
   EMAIL_API_KEY: z.string().optional(),
-  EMAIL_FROM: z.string().min(1).default("Click 72 CRM <no-reply@mail.click72.com>"),
-  SMTP_HOST: z.string().default("localhost"),
-  SMTP_PORT: z.coerce.number().int().positive().default(1025),
+  EMAIL_FROM: z
+    .string()
+    .regex(/^[^<>]+<[^\s<>@]+@[^\s<>@]+>$/, 'EMAIL_FROM must look like "Name <address@domain>"')
+    .default("Click 72 CRM <no-reply@mail.click72.com>"),
+  MAILPIT_URL: z.string().url().default("http://localhost:8025"),
 
   // Command-line scripts only; the API and worker never read these (D-023)
   SEED_USER_PASSWORD: z.string().optional(),
@@ -78,6 +80,13 @@ function parseEnv(raw: Record<string, string | undefined>): Env {
   }
 
   const data = result.data;
+  // Production must really deliver: Mailpit would swallow every email (D-027).
+  if (data.NODE_ENV === "production" && (data.EMAIL_PROVIDER !== "resend" || !data.EMAIL_API_KEY)) {
+    process.stderr.write(
+      "\n[FATAL] Invalid environment configuration:\n  - EMAIL_PROVIDER: production needs resend and EMAIL_API_KEY\n",
+    );
+    process.exit(1);
+  }
   return {
     ...data,
     DATABASE_URL_WORKER: data.DATABASE_URL_WORKER ?? data.DATABASE_URL,

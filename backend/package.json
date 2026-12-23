@@ -5,7 +5,7 @@
     "dev": "bun --watch src/index.ts",
     "worker:dev": "bun --watch src/worker.ts",
     "typecheck": "tsc --noEmit",
-    "test": "bun run scripts/prepare-test-db.ts && bun test",
+    "test": "bun run scripts/prepare-test-db.ts && bun test --timeout 30000",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev && bun run scripts/set-role-passwords.ts",
     "db:deploy": "prisma migrate deploy && bun run scripts/set-role-passwords.ts",

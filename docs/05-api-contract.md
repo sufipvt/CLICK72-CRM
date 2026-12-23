@@ -56,14 +56,14 @@ Every non-2xx response:
 ### Auth & me (no tenant in path)
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| POST | `/auth/register` | public | user + business + owner membership; sends verification; generic reply |
-| POST | `/auth/verify-email` | public | `{ token }` |
-| POST | `/auth/resend-verification` | public | rate-limited, generic reply |
+| POST | `/auth/register` | public | `{ name, email, password, businessName, timezone?, country? }` → 202 `{ message }` always; user + business (trial, defaults) + owner membership; queues verification; never signs in |
+| POST | `/auth/verify-email` | public | `{ token }` → 204; bad/expired/used → 422 (`fields.token`) |
+| POST | `/auth/resend-verification` | public | `{ email }` → 202 `{ message }` always; rate-limited |
 | POST | `/auth/login` | public | `{ email, password }` → cookie; `{ mfaRequired: true }` if MFA is on |
 | POST | `/auth/mfa` | partial session | `{ code }` |
 | POST | `/auth/logout` | session | ends this session |
-| POST | `/auth/forgot-password` | public | always 202 |
-| POST | `/auth/reset-password` | public | `{ token, password }`; ends all sessions |
+| POST | `/auth/forgot-password` | public | `{ email }` → 202 `{ message }` always |
+| POST | `/auth/reset-password` | public | `{ token, password }` → 204; ends all sessions; never signs in; bad link → 422 (`fields.token`), weak password → 422 (`fields.password`) |
 | POST | `/auth/invitations/lookup` · `/auth/invitations/accept` | public | `{ token }` / `{ token, name?, password? }` |
 | GET | `/me` | session | user, memberships `[{ tenantId, tenantName, role, permissions, timezone, country }]` |
 | PATCH | `/me` | session | name, phone, notification preferences |

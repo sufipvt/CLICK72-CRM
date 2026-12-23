@@ -3,6 +3,8 @@ import { db, type TxClient } from "../../lib/db";
 import { AppError } from "../../lib/errors";
 import { hashEmail, hashIp } from "../../lib/hash";
 import { DUMMY_PASSWORD_HASH, hashPassword, needsRehash, verifyPassword } from "../../lib/password";
+import { issueResetToken } from "./account.service";
+import { queueAuthEmail } from "./auth-email.queue";
 import { checkBeforeAttempt, clearFailures, LOGIN_LIMITS, recordFailure } from "./login-limits";
 import {
   createSession,
@@ -47,10 +49,13 @@ export async function login(
   if (!user || !passwordOk || user.status !== "active") {
     const reason: FailureReason = !user ? "unknown_email" : !passwordOk ? "wrong_password" : "inactive_user";
     const accountFailures = await recordFailure(emailHash, ipHash);
-    await db.asIdentity(async (tx) => {
-      if (user) await countFailure(tx, user, accountFailures, meta, now);
+    const lockReset = await db.asIdentity(async (tx) => {
+      const reset = user ? await countFailure(tx, user, accountFailures, meta, now) : null;
       await auditFailure(tx, { userId: user?.id ?? null, emailHash, reason, meta });
+      return reset;
     });
+    // After commit (D-006): the lock email carries a reset link (docs/04 §2.3).
+    if (lockReset) await queueAuthEmail({ kind: "locked", tokenId: lockReset.tokenId, token: lockReset.sealedToken });
     throw loginFailed();
   }
 
@@ -100,15 +105,15 @@ export async function login(
 /**
  * Postgres side of the account lock. `failed_login_count` always counts, but decides the lock only when
  * Redis was unreachable; it is reset on success and when a lock is set, so typos spread over months
- * never add up to a lock during a Redis outage.
+ * never add up to a lock during a Redis outage. Returns the reset token to email when this failure set a new lock.
  */
 async function countFailure(
   tx: TxClient,
-  user: { id: string; lockedUntil: Date | null },
+  user: { id: string; lockedUntil: Date | null; status: string },
   redisAccountFailures: number | null,
   meta: RequestMeta,
   now: Date,
-) {
+): Promise<{ tokenId: string; sealedToken: string } | null> {
   const updated = await tx.user.update({
     where: { id: user.id },
     data: { failedLoginCount: { increment: 1 } },
@@ -118,7 +123,7 @@ async function countFailure(
   const alreadyLocked = user.lockedUntil !== null && user.lockedUntil > now;
   const limit = LOGIN_LIMITS.accountFailures.limit;
   const reached = redisAccountFailures === null ? updated.failedLoginCount >= limit : redisAccountFailures >= limit;
-  if (alreadyLocked || !reached) return;
+  if (alreadyLocked || !reached) return null;
 
   const lockedUntil = new Date(now.getTime() + LOGIN_LIMITS.lockMs);
   await tx.user.update({ where: { id: user.id }, data: { lockedUntil, failedLoginCount: 0 } });
@@ -134,7 +139,8 @@ async function countFailure(
     requestId: meta.requestId,
     metadata: { lockedUntil: lockedUntil.toISOString(), counter: redisAccountFailures === null ? "postgres" : "redis" },
   });
-  // TODO(step 1.3): email the user a reset link when the account locks (docs/04 §2.3).
+  // A user who is not active can't reset a password, so they get no link and no email (D-027).
+  return user.status === "active" ? issueResetToken(tx, user.id, meta.ip, now) : null;
 }
 
 async function auditFailure(

@@ -24,6 +24,7 @@ BP §8 is mandatory: *security is part of development, not something added after
 ### 2.1 Passwords
 - Argon2id via `Bun.password` (memory ≥ 19 MiB, t=2). Rehash on login if parameters change.
 - Policy: min 10 chars, max 128, no composition rules; reject the top 100k breached/common passwords (bundled list) and passwords containing the email local-part. (NIST 800-63B)
+  - The list is `backend/src/data/common-passwords.txt`: SecLists' `xato-net-10-million-passwords-100000.txt` (MIT), kept to the entries of 10+ characters (shorter ones already fail the length rule), lowercased; compared case-insensitively; loaded once into a `Set` (D-027). Checked on register and reset; 422 with `fields.password`.
 - Password change requires current password; revokes all other sessions; emails the user.
 
 ### 2.2 Sessions (opaque, server-side — D-008)
@@ -36,7 +37,7 @@ BP §8 is mandatory: *security is part of development, not something added after
 
 ### 2.3 Login protection (brute force & credential stuffing)
 - Per account+IP: 5 failures / 15 min → 15-min cooldown for that pair (429 `RATE_LIMITED`).
-- Per account (any IP): 10 failures / hour → account `locked_until` +1 h; email to the user with reset link (**step 1.3**, when email sending exists).
+- Per account (any IP): 10 failures / hour → account `locked_until` +1 h; email to the user with a reset link (step 1.3: a 30-min reset token is created in the lock transaction and the `locked` email is queued after commit; nothing for a user who is not active).
 - Per IP: 30 login attempts / 15 min (all accounts) (429 `RATE_LIMITED`).
 - Same generic error for wrong email, wrong password and an inactive account: 401 `UNAUTHENTICATED` *"Email or password is incorrect."* Constant-time path (verify against a fixed dummy argon2id hash when the user doesn't exist).
 - A locked account answers 429 `ACCOUNT_LOCKED` with `Retry-After` **only after the right password**, so the lock can't be used to find out which emails exist. A wrong password on a locked account gets the generic 401.
@@ -52,13 +53,21 @@ BP §8 is mandatory: *security is part of development, not something added after
 
 Counters live in Redis and are keyed by hashes of the email (account) and IP, never the raw values; the account key is the email hash, so an unknown email behaves exactly like a real one. They run whatever `RATE_LIMIT_ENABLED` says. **Redis down:** each check fails open (1 s timeout, logged), and `failed_login_count ≥ 10` decides the lock instead. Because that count resets on success and on every lock, a few typos spread over months can't add up to a lock during an outage. `locked_until` is in Postgres, so a Redis restart never unlocks an account.
 
-**Unverified email:** signing in is allowed; `GET /me` reports `emailVerified: false` and the app shows a banner. Step 1.3 adds the verify flow; whether some actions need a verified email is decided there.
+**Unverified email:** signing in is allowed; `GET /me` reports `emailVerified: false` and the app shows a banner. Step 1.3 kept this (D-027): register does not sign in, the person signs in afterwards, and nothing needs a verified email yet.
 
 ### 2.4 Password reset & email verification
 - `POST /auth/forgot-password` always returns 202 with the same body (no account enumeration, BP M1).
 - Token 32 random bytes, stored hashed, 30 min, single use, invalidates older tokens; reset revokes all sessions.
 - Rate limit: 3 reset emails / email / hour; 10 / IP / hour.
 - Registration with an existing email returns the same "check your inbox" response and emails the owner of that address instead.
+
+**How it is built (step 1.3, D-027).** `modules/auth/account.service.ts`, `account-limits.ts`, `auth-email.queue.ts`, `auth-email.worker.ts`, `modules/email/`.
+- **Same reply, same time.** Register, resend-verification and forgot-password answer 202 `{ "message": "Check your inbox to continue." }` whatever the email, and each waits until at least 600 ms (+0–100 ms jitter) has passed since it started, so the response time doesn't reveal whether an account exists. Register hashes the password before the lookup, so both branches also pay for Argon2.
+- **Tokens:** 32 random bytes, only the peppered HMAC stored; verification 24 h, reset 30 min; single use (the `used_at` update re-checks state in its WHERE, so two clicks at once count once); a new token sets `used_at` on the user's older unused ones. A wrong, expired or used token, or one whose user is not `active`, gets the same 422 `VALIDATION_FAILED` "This link has expired or was already used." (`fields.token`).
+- **Reset** sets the hash and `password_changed_at`, clears `locked_until` and `failed_login_count`, revokes every session (`password_reset`), audits, clears this IP's login failure counters, and queues "your password was changed". It never signs in. Forgot-password and resend issue nothing for a user who is not `active`.
+- **Limits** (Redis, always on like login, fail open, keys hashed): register 5 / IP / h and 3 / email / h; resend-verification and forgot-password 10 / IP / h and 3 / email / h; verify-email and reset-password 30 / IP / h. 429 `RATE_LIMITED` + `Retry-After`.
+- **Email** is only queued by requests, after commit; the worker sends it (docs/06 §2). Job data holds the raw token encrypted with `C72_DATA_KEY` (only the hash is in Postgres) and never an email address. Logs carry the template name and a hashed recipient only.
+- **Audit:** `auth.register` + `tenant.created` (in the new business), `auth.register_existing` (email hash), `auth.email_verified`, `auth.verification_resent`, `auth.password_reset_requested`, `auth.password_reset` (sessions revoked count). No token, link or address in any row.
 
 ### 2.5 MFA (BP §3.1, §8.1)
 - TOTP (RFC 6238, 30 s, ±1 step), secret encrypted at rest; 10 recovery codes hashed with Argon2.

@@ -78,7 +78,7 @@ beforeAll(async () => {
     [demoId],
   );
   demoMarkers = [demoId, "Demo", ...rows.map((r) => r.id)];
-}, 30_000);
+});
 
 afterAll(async () => {
   await resetTestTables(admin);
@@ -109,7 +109,7 @@ describe("tenant isolation: built from the OpenAPI route list", () => {
       }
     }
     expect(wrong).toEqual([]);
-  }, 30_000);
+  });
 
   test("Second Business owner, own tenant id with Demo record ids → 404, no Demo data", async () => {
     const wrong: string[] = [];
@@ -120,7 +120,7 @@ describe("tenant isolation: built from the OpenAPI route list", () => {
       }
     }
     expect(wrong).toEqual([]);
-  }, 30_000);
+  });
 });
 
 describe("permission matrix: SYSTEM_ROLE_PERMISSIONS against every marked route", () => {
@@ -141,5 +141,5 @@ describe("permission matrix: SYSTEM_ROLE_PERMISSIONS against every marked route"
       }
     }
     expect(wrong).toEqual([]);
-  }, 30_000);
+  });
 });
