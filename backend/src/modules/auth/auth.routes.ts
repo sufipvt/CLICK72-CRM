@@ -6,7 +6,23 @@ import { access } from "../../middleware/access";
 import { zodValidationHook } from "../../middleware/error-handler";
 import type { AppVariables } from "../../middleware/request-id";
 import { authOf } from "../../middleware/session";
-import { LoginBodySchema, LoginResponseSchema } from "./auth.schemas";
+import {
+  CHECK_INBOX_MESSAGE,
+  forgotPassword,
+  register,
+  resendVerification,
+  resetPassword,
+  verifyEmail,
+} from "./account.service";
+import {
+  CheckInboxResponseSchema,
+  EmailOnlyBodySchema,
+  LoginBodySchema,
+  LoginResponseSchema,
+  RegisterBodySchema,
+  ResetPasswordBodySchema,
+  VerifyEmailBodySchema,
+} from "./auth.schemas";
 import { login, logout } from "./auth.service";
 import { requestMeta } from "./session.service";
 
@@ -63,5 +79,116 @@ authRoutes.openapi(loginRoute, async (c) => {
 authRoutes.openapi(logoutRoute, async (c) => {
   await logout(authOf(c), requestMeta(c, c.get("requestId")));
   clearSessionCookie(c);
+  return c.body(null, 204);
+});
+
+// ---- Sign-up, verification and password reset (step 1.3, D-027). All public: the caller has no session yet.
+
+const VAGUE =
+  "The reply is the same, and takes the same time (at least 600 ms), whether or not the email has an account, " +
+  "so it can't be used to find out who is registered.";
+const checkInbox = {
+  202: {
+    description: "Accepted. Always this body.",
+    content: { "application/json": { schema: CheckInboxResponseSchema } },
+  },
+};
+
+const registerRoute = createRoute({
+  ...access.public(),
+  method: "post",
+  path: "/api/v1/auth/register",
+  tags: ["Auth"],
+  summary: "Sign up and create a new business",
+  description:
+    "Public: this is how a business starts. Creates the user (email not verified), the business (status trial, " +
+    "default lead sources and lost reasons) and the owner membership, then emails a verification link (24 h, " +
+    "single use). If the email already has an account nothing is created and that person is emailed instead. " +
+    `${VAGUE} Does not sign in: call /auth/login next (an unverified email may sign in). ` +
+    "Password rules (422 with fields.password): 10–128 characters, not a common password, not containing the " +
+    "part of the email before @. Limits: 5 per IP per hour, 3 per email per hour → 429 RATE_LIMITED with " +
+    "Retry-After. Needs X-C72-Client: 1.",
+  request: { body: { required: true, content: { "application/json": { schema: RegisterBodySchema } } } },
+  responses: { ...checkInbox, ...errorResponses(400, 403, 413, 422, 429, 503) },
+});
+
+const verifyEmailRoute = createRoute({
+  ...access.public(),
+  method: "post",
+  path: "/api/v1/auth/verify-email",
+  tags: ["Auth"],
+  summary: "Confirm an email address from the emailed link",
+  description:
+    "Public: the link is opened in any browser, signed in or not. Send the link's `token` query parameter. " +
+    'Works once, within 24 h. A wrong, expired or used link gives 422 VALIDATION_FAILED "This link has ' +
+    'expired or was already used." (fields.token). Limit 30 per IP per hour. Needs X-C72-Client: 1.',
+  request: { body: { required: true, content: { "application/json": { schema: VerifyEmailBodySchema } } } },
+  responses: { 204: { description: "Email confirmed" }, ...errorResponses(400, 403, 413, 422, 429, 503) },
+});
+
+const resendVerificationRoute = createRoute({
+  ...access.public(),
+  method: "post",
+  path: "/api/v1/auth/resend-verification",
+  tags: ["Auth"],
+  summary: "Send the verification email again",
+  description:
+    "Public. Sends a new link only when the email belongs to an account not yet verified; older links stop " +
+    `working. ${VAGUE} Limits: 10 per IP per hour, 3 per email per hour → 429. Needs X-C72-Client: 1.`,
+  request: { body: { required: true, content: { "application/json": { schema: EmailOnlyBodySchema } } } },
+  responses: { ...checkInbox, ...errorResponses(400, 403, 413, 422, 429, 503) },
+});
+
+const forgotPasswordRoute = createRoute({
+  ...access.public(),
+  method: "post",
+  path: "/api/v1/auth/forgot-password",
+  tags: ["Auth"],
+  summary: "Email a password reset link",
+  description:
+    "Public. Emails a reset link (30 min, single use; older links stop working) when the email has an active " +
+    `account. ${VAGUE} Limits: 10 per IP per hour, 3 per email per hour → 429. Needs X-C72-Client: 1.`,
+  request: { body: { required: true, content: { "application/json": { schema: EmailOnlyBodySchema } } } },
+  responses: { ...checkInbox, ...errorResponses(400, 403, 413, 422, 429, 503) },
+});
+
+const resetPasswordRoute = createRoute({
+  ...access.public(),
+  method: "post",
+  path: "/api/v1/auth/reset-password",
+  tags: ["Auth"],
+  summary: "Set a new password from the emailed link",
+  description:
+    "Public. Sets the new password, signs the account out everywhere, lifts a lock, and emails the person that " +
+    "the password changed. Does not sign in: call /auth/login next. A wrong, expired or used link (or an " +
+    'account that is no longer active) gives 422 "This link has expired or was already used." (fields.token); ' +
+    "a password breaking the rules gives 422 with fields.password. Limit 30 per IP per hour. " +
+    "Needs X-C72-Client: 1.",
+  request: { body: { required: true, content: { "application/json": { schema: ResetPasswordBodySchema } } } },
+  responses: { 204: { description: "Password changed" }, ...errorResponses(400, 403, 413, 422, 429, 503) },
+});
+
+authRoutes.openapi(registerRoute, async (c) => {
+  await register(c.req.valid("json"), requestMeta(c, c.get("requestId")));
+  return c.json({ message: CHECK_INBOX_MESSAGE }, 202);
+});
+
+authRoutes.openapi(verifyEmailRoute, async (c) => {
+  await verifyEmail(c.req.valid("json").token, requestMeta(c, c.get("requestId")));
+  return c.body(null, 204);
+});
+
+authRoutes.openapi(resendVerificationRoute, async (c) => {
+  await resendVerification(c.req.valid("json").email, requestMeta(c, c.get("requestId")));
+  return c.json({ message: CHECK_INBOX_MESSAGE }, 202);
+});
+
+authRoutes.openapi(forgotPasswordRoute, async (c) => {
+  await forgotPassword(c.req.valid("json").email, requestMeta(c, c.get("requestId")));
+  return c.json({ message: CHECK_INBOX_MESSAGE }, 202);
+});
+
+authRoutes.openapi(resetPasswordRoute, async (c) => {
+  await resetPassword(c.req.valid("json"), requestMeta(c, c.get("requestId")));
   return c.body(null, 204);
 });

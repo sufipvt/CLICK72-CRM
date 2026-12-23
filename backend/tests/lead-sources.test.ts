@@ -42,7 +42,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await freshSeed(admin);
   owner = await signedIn(DEMO_OWNER);
-}, 20_000); // seeding hashes a password and signing in checks one: slow on purpose
+});
 
 afterAll(async () => {
   await resetTestTables(admin);

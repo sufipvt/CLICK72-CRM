@@ -130,7 +130,7 @@ docs/                       specs + openapi.json (generated)
 bun install                      # root workspaces
 bun run infra:up                 # docker compose: Postgres 17 (5435) + Redis 7 (6382) + Mailpit
 bun run dev:backend              # API on http://localhost:4000 (docs at /openapi)
-bun run dev:worker               # BullMQ workers
+bun run dev:worker               # BullMQ workers; sends email (Mailpit UI http://localhost:8025)
 bun run dev:frontend             # app on http://localhost:5173
 bun run dev:admin                # admin on http://localhost:5174
 bun run --cwd backend db:generate | db:migrate | db:deploy | db:role-passwords | db:lint-rls
@@ -140,7 +140,7 @@ bun run --cwd backend db:bootstrap-admin --email <email> --name "<name>"   # Cli
 docker build -f backend/Dockerfile -t click72-backend .   # API + worker image; add --target migrate for migrations
 bun run gen:api                  # docs/openapi.json + frontend/admin schema.d.ts
 bun run check                    # biome + tsc in every workspace
-bun run --cwd backend test       # creates/migrates *_test DB, then bun test
+bun run --cwd backend test       # creates/migrates *_test DB, then bun test (sets NODE_ENV=test and reads backend/.env.test itself)
 bun run e2e                      # Playwright (not installed yet)
 ```
 

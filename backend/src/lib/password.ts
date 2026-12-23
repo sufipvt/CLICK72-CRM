@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 // docs/04 §2.1: Argon2id with at least 19 MiB of memory and 2 passes.
 const ARGON2_MEMORY_KIB = 19_456;
 const ARGON2_PASSES = 2;
@@ -34,10 +37,14 @@ export function needsRehash(hash: string): boolean {
   return Number(match[1]) !== ARGON2_MEMORY_KIB || Number(match[2]) !== ARGON2_PASSES;
 }
 
-/**
- * Checks a new password against docs/04 §2.1. Returns a message for the person choosing it, or null when it is fine.
- * TODO(Phase 1): also reject the bundled breached/common password list (docs/04 §2.1).
- */
+/** The bundled common/breached list (source and filter in the file's header, D-027), read once. */
+const COMMON_PASSWORDS: ReadonlySet<string> = new Set(
+  readFileSync(resolve(import.meta.dir, "../data/common-passwords.txt"), "utf8")
+    .split("\n")
+    .filter((line) => line.length > 0 && !line.startsWith("#")),
+);
+
+/** Checks a new password against docs/04 §2.1. Returns a message for the person choosing it, or null when it is fine. */
 export function passwordProblem(password: string, email: string): string | null {
   if (password.length < PASSWORD_MIN_LENGTH) {
     return `Use at least ${PASSWORD_MIN_LENGTH} characters for the password.`;
@@ -48,6 +55,9 @@ export function passwordProblem(password: string, email: string): string | null 
   const localPart = email.split("@")[0]?.toLowerCase();
   if (localPart && password.toLowerCase().includes(localPart)) {
     return "The password must not contain the first part of the email address.";
+  }
+  if (COMMON_PASSWORDS.has(password.toLowerCase())) {
+    return "This password is too common and easy to guess. Choose another one.";
   }
   return null;
 }

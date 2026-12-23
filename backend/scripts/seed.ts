@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { DEFAULT_LEAD_SOURCES, DEFAULT_LOST_REASONS, SYSTEM_ROLE_KEYS, type SystemRoleKey } from "@click72/shared";
+import type { SystemRoleKey } from "@click72/shared";
 import { config as loadDotenv } from "dotenv";
 import { seedPasswordProblem, seedRefusal } from "./lib/seed-guard";
 
@@ -64,6 +64,7 @@ export const SEED_TENANT_IDS = BUSINESSES.map((b) => seedId(b.block, "tenant"));
 export async function runSeed({ password }: { password: string }): Promise<string[]> {
   const { withTenant } = await import("../src/lib/db");
   const { hashPassword } = await import("../src/lib/password");
+  const { createBusinessWithDefaults } = await import("../src/modules/tenant/create-business");
 
   const passwordHash = await hashPassword(password);
   const now = new Date();
@@ -73,19 +74,7 @@ export async function runSeed({ password }: { password: string }): Promise<strin
     const tenantId = seedId(block, "tenant");
 
     await withTenant({ tenantId }, async (tx) => {
-      const roles = await tx.role.findMany({ where: { tenantId: null, isSystem: true } });
-      const roleIds = new Map(roles.map((r) => [r.key, r.id]));
-      const missing = SYSTEM_ROLE_KEYS.filter((key) => !roleIds.has(key));
-      if (missing.length > 0) {
-        throw new Error(`System roles missing (${missing.join(", ")}). Run db:migrate first.`);
-      }
-
-      await tx.tenant.createMany({
-        data: [
-          { id: tenantId, name: business.name, slug: business.slug, timezone: "Asia/Kolkata", defaultCountry: "IN" },
-        ],
-        skipDuplicates: true,
-      });
+      // Users first: memberships point at them. Registration uses the same business creator (D-027).
       await tx.user.createMany({
         data: members.map((m) => ({
           id: seedId(block, "user", m.n),
@@ -96,14 +85,19 @@ export async function runSeed({ password }: { password: string }): Promise<strin
         })),
         skipDuplicates: true,
       });
-      await tx.tenantUser.createMany({
-        data: members.map((m) => ({
+      await createBusinessWithDefaults(tx, {
+        tenantId,
+        name: business.name,
+        slug: business.slug,
+        timezone: "Asia/Kolkata",
+        defaultCountry: "IN",
+        members: members.map((m) => ({
           id: seedId(block, "member", m.n),
-          tenantId,
           userId: seedId(block, "user", m.n),
-          roleId: roleIds.get(m.role) as string,
-          joinedAt: now,
+          role: m.role,
         })),
+        now,
+        idFor: (kind, n) => seedId(block, kind, n),
         skipDuplicates: true,
       });
       if (team) {
@@ -119,20 +113,6 @@ export async function runSeed({ password }: { password: string }): Promise<strin
           skipDuplicates: true,
         });
       }
-      await tx.leadSource.createMany({
-        data: DEFAULT_LEAD_SOURCES.map((s, i) => ({ id: seedId(block, "source", i + 1), tenantId, ...s })),
-        skipDuplicates: true,
-      });
-      await tx.lostReason.createMany({
-        data: DEFAULT_LOST_REASONS.map((r, i) => ({
-          id: seedId(block, "reason", i + 1),
-          tenantId,
-          sortOrder: i + 1,
-          ...r,
-        })),
-        skipDuplicates: true,
-      });
-      await tx.tenantCounter.createMany({ data: [{ tenantId, key: "lead_number", value: 0 }], skipDuplicates: true });
     });
   }
 

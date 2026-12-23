@@ -17,7 +17,7 @@ import { lostReasonRoutes } from "./modules/lost-reasons/lost-reasons.routes";
 import { meRoutes } from "./modules/me/me.routes";
 import { tenantRoutes } from "./modules/tenant/tenant.routes";
 
-export const API_VERSION = "0.3.0";
+export const API_VERSION = "0.4.0";
 
 export const OPENAPI_CONFIG = {
   openapi: "3.1.0",
@@ -31,6 +31,8 @@ export const OPENAPI_CONFIG = {
       "member (any active member of the business in {tenantId}) · permission:<key> (a member whose role has <key>).",
       "",
       "Changelog:",
+      "- 0.4.0 (step 1.3): POST /api/v1/auth/register, /auth/verify-email, /auth/resend-verification, " +
+        "/auth/forgot-password, /auth/reset-password. Register, resend and forgot always answer 202 with the same body.",
       "- 0.3.0 (step 1.2): business access checks on /api/v1/t/{tenantId}/…; GET/PATCH /api/v1/t/{tenantId}; " +
         "GET/POST /api/v1/t/{tenantId}/lost-reasons, PATCH …/lost-reasons/{id}; GET/POST …/lead-sources, PATCH …/lead-sources/{id}.",
       "- 0.2.0 (step 1.1): POST /api/v1/auth/login, POST /api/v1/auth/logout, GET /api/v1/me.",

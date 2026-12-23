@@ -11,7 +11,7 @@ export const SESSION_IDLE_MS = env.SESSION_IDLE_HOURS * 3_600_000;
 export const SESSION_TOUCH_INTERVAL_MS = 5 * 60_000;
 const USER_AGENT_MAX = 512;
 
-export type RevokeReason = "logout" | "replaced_by_login";
+export type RevokeReason = "logout" | "replaced_by_login" | "password_reset";
 
 export interface RequestMeta {
   /** A valid IP address, or null when the socket address is unknown (inet column). */

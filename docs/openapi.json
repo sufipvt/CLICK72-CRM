@@ -199,6 +199,32 @@
         ],
         "type": "object"
       },
+      "CheckInboxResponse": {
+        "properties": {
+          "message": {
+            "example": "Check your inbox to continue.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "EmailOnlyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "example": "owner@example.com",
+            "maxLength": 254,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "type": "object"
+      },
       "ErrorEnvelope": {
         "properties": {
           "error": {
@@ -758,16 +784,190 @@
           "checks"
         ],
         "type": "object"
+      },
+      "RegisterRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "businessName": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          },
+          "country": {
+            "description": "Two-letter country for phone numbers. Anything not usable falls back to IN; editable later.",
+            "example": "IN",
+            "maxLength": 2,
+            "type": "string"
+          },
+          "email": {
+            "example": "owner@example.com",
+            "maxLength": 254,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "password": {
+            "example": "a long passphrase you like",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "timezone": {
+            "description": "The browser's IANA time zone. Anything not usable falls back to Asia/Kolkata; editable later.",
+            "example": "Asia/Kolkata",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "email",
+          "password",
+          "businessName"
+        ],
+        "type": "object"
+      },
+      "ResetPasswordRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "example": "a long passphrase you like",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "token": {
+            "description": "The `token` query parameter of the emailed link.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "password"
+        ],
+        "type": "object"
+      },
+      "VerifyEmailRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "description": "The `token` query parameter of the emailed link.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
       }
     }
   },
   "info": {
-    "description": "Click 72 CRM backend API.\n\nEvery operation carries `x-c72-access`: who may call it. public · session · session-or-mfa-pending ·\nmember (any active member of the business in {tenantId}) · permission:<key> (a member whose role has <key>).\n\nChangelog:\n- 0.3.0 (step 1.2): business access checks on /api/v1/t/{tenantId}/…; GET/PATCH /api/v1/t/{tenantId}; GET/POST /api/v1/t/{tenantId}/lost-reasons, PATCH …/lost-reasons/{id}; GET/POST …/lead-sources, PATCH …/lead-sources/{id}.\n- 0.2.0 (step 1.1): POST /api/v1/auth/login, POST /api/v1/auth/logout, GET /api/v1/me.\n- 0.1.0 (Phase 0): health/readiness probes and the error envelope.",
+    "description": "Click 72 CRM backend API.\n\nEvery operation carries `x-c72-access`: who may call it. public · session · session-or-mfa-pending ·\nmember (any active member of the business in {tenantId}) · permission:<key> (a member whose role has <key>).\n\nChangelog:\n- 0.4.0 (step 1.3): POST /api/v1/auth/register, /auth/verify-email, /auth/resend-verification, /auth/forgot-password, /auth/reset-password. Register, resend and forgot always answer 202 with the same body.\n- 0.3.0 (step 1.2): business access checks on /api/v1/t/{tenantId}/…; GET/PATCH /api/v1/t/{tenantId}; GET/POST /api/v1/t/{tenantId}/lost-reasons, PATCH …/lost-reasons/{id}; GET/POST …/lead-sources, PATCH …/lead-sources/{id}.\n- 0.2.0 (step 1.1): POST /api/v1/auth/login, POST /api/v1/auth/logout, GET /api/v1/me.\n- 0.1.0 (Phase 0): health/readiness probes and the error envelope.",
     "title": "Click 72 CRM API",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/auth/forgot-password": {
+      "post": {
+        "description": "Public. Emails a reset link (30 min, single use; older links stop working) when the email has an active account. The reply is the same, and takes the same time (at least 600 ms), whether or not the email has an account, so it can't be used to find out who is registered. Limits: 10 per IP per hour, 3 per email per hour → 429. Needs X-C72-Client: 1.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailOnlyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckInboxResponse"
+                }
+              }
+            },
+            "description": "Accepted. Always this body."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Payload too large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Email a password reset link",
+        "tags": [
+          "Auth"
+        ],
+        "x-c72-access": "public"
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "description": "Public: this is how a session starts. On success sets the session cookie (HttpOnly, SameSite=Lax, Path=/) and returns whether a two-factor code is still needed. A cookie already present is ended first. Every failure gives the same 401 \"Email or password is incorrect.\", whether or not the email exists. Limits (docs/04 §2.3): 30 attempts per IP per 15 min and 5 failures per account+IP per 15 min → 429 RATE_LIMITED; 10 failures per account per hour lock it for 1 h → 429 ACCOUNT_LOCKED, shown only after the right password. Both carry Retry-After (seconds). Needs X-C72-Client: 1.",
@@ -913,6 +1113,360 @@
           "Auth"
         ],
         "x-c72-access": "session-or-mfa-pending"
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "description": "Public: this is how a business starts. Creates the user (email not verified), the business (status trial, default lead sources and lost reasons) and the owner membership, then emails a verification link (24 h, single use). If the email already has an account nothing is created and that person is emailed instead. The reply is the same, and takes the same time (at least 600 ms), whether or not the email has an account, so it can't be used to find out who is registered. Does not sign in: call /auth/login next (an unverified email may sign in). Password rules (422 with fields.password): 10–128 characters, not a common password, not containing the part of the email before @. Limits: 5 per IP per hour, 3 per email per hour → 429 RATE_LIMITED with Retry-After. Needs X-C72-Client: 1.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckInboxResponse"
+                }
+              }
+            },
+            "description": "Accepted. Always this body."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Payload too large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Sign up and create a new business",
+        "tags": [
+          "Auth"
+        ],
+        "x-c72-access": "public"
+      }
+    },
+    "/api/v1/auth/resend-verification": {
+      "post": {
+        "description": "Public. Sends a new link only when the email belongs to an account not yet verified; older links stop working. The reply is the same, and takes the same time (at least 600 ms), whether or not the email has an account, so it can't be used to find out who is registered. Limits: 10 per IP per hour, 3 per email per hour → 429. Needs X-C72-Client: 1.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailOnlyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckInboxResponse"
+                }
+              }
+            },
+            "description": "Accepted. Always this body."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Payload too large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Send the verification email again",
+        "tags": [
+          "Auth"
+        ],
+        "x-c72-access": "public"
+      }
+    },
+    "/api/v1/auth/reset-password": {
+      "post": {
+        "description": "Public. Sets the new password, signs the account out everywhere, lifts a lock, and emails the person that the password changed. Does not sign in: call /auth/login next. A wrong, expired or used link (or an account that is no longer active) gives 422 \"This link has expired or was already used.\" (fields.token); a password breaking the rules gives 422 with fields.password. Limit 30 per IP per hour. Needs X-C72-Client: 1.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Password changed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Payload too large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Set a new password from the emailed link",
+        "tags": [
+          "Auth"
+        ],
+        "x-c72-access": "public"
+      }
+    },
+    "/api/v1/auth/verify-email": {
+      "post": {
+        "description": "Public: the link is opened in any browser, signed in or not. Send the link's `token` query parameter. Works once, within 24 h. A wrong, expired or used link gives 422 VALIDATION_FAILED \"This link has expired or was already used.\" (fields.token). Limit 30 per IP per hour. Needs X-C72-Client: 1.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Email confirmed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Payload too large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Confirm an email address from the emailed link",
+        "tags": [
+          "Auth"
+        ],
+        "x-c72-access": "public"
       }
     },
     "/api/v1/me": {

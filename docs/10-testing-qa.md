@@ -16,6 +16,8 @@ BP §16: *no feature is complete merely because it works once on a developer's l
 | Load | k6 | `load/` | before G3/G4 and growth steps | backend dev |
 | Security scans | ZAP baseline/full, Semgrep, audits | CI + sprint end | both |
 
+Test setup: `bun run --cwd backend test` works as typed in any shell, Windows cmd included. `backend/bunfig.toml` preloads `tests/setup.ts`, which sets `NODE_ENV=test` and loads `backend/.env.test` over `backend/.env` (`scripts/prepare-test-db.ts` does the same); CI has no `.env.test` and sets its variables directly. Every test and hook gets 30 s from `bun test --timeout 30000` in the script (a preloaded `setDefaultTimeout` only reaches the first file). Login and account limits run even with `RATE_LIMIT_ENABLED=false`; the test helpers clear their Redis keys before each test.
+
 Test database safety: `bun run test` first runs `scripts/prepare-test-db.ts`, which creates and migrates the database in `DATABASE_URL` **only if its name ends in `_test`** and refuses anything else. Each test file truncates the tables it uses; rate limiting is off in tests (`RATE_LIMIT_ENABLED=false`) except in the rate-limit tests.
 
 Coverage gates: services/policies ≥ 85% lines; overall ≥ 70%. Coverage is a floor, not the goal — each acceptance criterion (§6) needs a named test.

@@ -1,0 +1,4 @@
+# Bun reads this file from the working directory: `bun run --cwd backend test` runs here (D-027).
+[test]
+# Sets NODE_ENV=test and loads .env.test before any test file imports the app.
+preload = ["./tests/setup.ts"]

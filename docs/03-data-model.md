@@ -79,11 +79,11 @@ CREATE POLICY tenant_isolation ON <t> FOR ALL TO c72_app
 **`sessions`**
 | id uuid PK · user_id FK · token_hash bytea UNIQUE (HMAC-SHA256 with `SESSION_PEPPER` of a 32-byte random token; raw token only in cookie) · created_at · last_seen_at · idle_expires_at · absolute_expires_at · revoked_at · revoke_reason · ip inet · user_agent text · mfa_verified_at |
 Index: `(user_id) WHERE revoked_at IS NULL`.
-Read and written only through `db.asIdentity` (`c72_app`, no tenant). `revoke_reason`: `logout` · `replaced_by_login` (a new login on the same browser) — more come with step 1.5. `mfa_verified_at` NULL on a user with MFA on = the session only reaches logout and the code step. `last_seen_at` / `idle_expires_at` are written at most once per 5 minutes.
+Read and written only through `db.asIdentity` (`c72_app`, no tenant). `revoke_reason`: `logout` · `replaced_by_login` (a new login on the same browser) · `password_reset` (every session of the user, step 1.3) — more come with step 1.5. `mfa_verified_at` NULL on a user with MFA on = the session only reaches logout and the code step. `last_seen_at` / `idle_expires_at` are written at most once per 5 minutes.
 
 **`email_verifications`**, **`password_resets`**, **`invitations`** (invitations is tenant-scoped, see below)
-| id · user_id · token_hash bytea UNIQUE · expires_at · used_at · created_at · requested_ip |
-Reset tokens: 30 min, single use; verification: 24 h. Creating a new token invalidates previous unused ones.
+| id · user_id · token_hash bytea UNIQUE · expires_at · used_at · sent_at · created_at · requested_ip |
+Reset tokens: 30 min, single use; verification: 24 h. Creating a new token invalidates previous unused ones (sets their `used_at`). `token_hash` is the same peppered HMAC as session tokens; the raw token is only in the emailed link. `sent_at` (step 1.3, D-027) is set by the `auth-email` worker once the provider accepted the email, so running the same job twice sends one email. No tenant, no RLS: read through `db.asIdentity` (routes) and `db.asWorkerGlobal` (worker).
 
 **`platform_admins`** — Click 72 staff; separate from `users` on purpose
 | id · email citext UNIQUE · name · password_hash · mfa_secret 🔒 (**required**) · role CHECK IN ('superadmin','support','billing_ops') · status · last_login_at · created_at |
