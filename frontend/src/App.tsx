@@ -1,15 +1,20 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { RouterProvider } from "react-router";
+import { showToast, Toaster } from "@/components/ui/toast";
 import { AUTH_BROADCAST_CHANNEL } from "@/features/auth/use-auth";
 import { ME_QUERY_KEY } from "@/features/auth/use-me";
-import { queryClient, registerSessionEndedHandler } from "@/lib/query-client";
+import { queryClient, registerSessionEndedHandler, registerTenantReadOnlyHandler } from "@/lib/query-client";
 import { router } from "@/router";
 
 export function App() {
   useEffect(() => {
-    const unregister = registerSessionEndedHandler((loginUrl) => {
+    const unregisterAuth = registerSessionEndedHandler((loginUrl) => {
       void router.navigate(loginUrl, { replace: true, state: { sessionEnded: true } });
+    });
+
+    const unregisterReadOnly = registerTenantReadOnlyHandler((message) => {
+      showToast({ message, variant: "error" });
     });
 
     let channel: BroadcastChannel | undefined;
@@ -23,7 +28,8 @@ export function App() {
     }
 
     return () => {
-      unregister();
+      unregisterAuth();
+      unregisterReadOnly();
       channel?.close();
     };
   }, []);
@@ -31,6 +37,7 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
+      <Toaster />
     </QueryClientProvider>
   );
 }

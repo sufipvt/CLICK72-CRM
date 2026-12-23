@@ -84,16 +84,6 @@ export function IntegrationsPage() {
   );
 }
 
-export function SettingsPage() {
-  return (
-    <PlaceholderCard
-      title="Settings"
-      section="Workspace"
-      description="Business profile, timezone, lead sources, lost reasons, and security settings placeholder."
-    />
-  );
-}
-
 export function NotificationsPage() {
   return (
     <PlaceholderCard

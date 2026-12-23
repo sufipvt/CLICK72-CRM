@@ -1,5 +1,4 @@
 import { createBrowserRouter, Navigate, Outlet } from "react-router";
-import { AppShell } from "@/components/layout/AppShell";
 import { LoadingState } from "@/components/states/LoadingState";
 import { HomeRedirect, RequireTenantAccess } from "@/features/auth/AuthGuards";
 import { RouteErrorBoundary } from "@/pages/system/RouteErrorBoundary";
@@ -59,7 +58,7 @@ export const router = createBrowserRouter([
         element: <RequireTenantAccess />,
         children: [
           {
-            element: <AppShell />,
+            lazy: async () => ({ Component: (await import("@/components/layout/AppShell")).AppShell }),
             children: [
               { index: true, element: <Navigate to="dashboard" replace /> },
               {
@@ -96,7 +95,29 @@ export const router = createBrowserRouter([
               },
               {
                 path: "settings",
-                lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).SettingsPage }),
+                lazy: async () => ({
+                  Component: (await import("@/pages/tenant/settings/SettingsLayout")).SettingsLayout,
+                }),
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => ({
+                      Component: (await import("@/pages/tenant/settings/BusinessSettingsPage")).BusinessSettingsPage,
+                    }),
+                  },
+                  {
+                    path: "lead-sources",
+                    lazy: async () => ({
+                      Component: (await import("@/pages/tenant/settings/LeadSourcesPage")).LeadSourcesPage,
+                    }),
+                  },
+                  {
+                    path: "lost-reasons",
+                    lazy: async () => ({
+                      Component: (await import("@/pages/tenant/settings/LostReasonsPage")).LostReasonsPage,
+                    }),
+                  },
+                ],
               },
               {
                 path: "notifications",
