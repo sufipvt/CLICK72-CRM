@@ -5,6 +5,9 @@ import { ApiHttpError } from "@/lib/api-error";
 let sessionWasActive = false;
 let intentionalLogout = false;
 let sessionEndedListener: ((loginUrl: string) => void) | null = null;
+let tenantSuspendedListener: ((message: string) => void) | null = null;
+let tenantReadOnlyListener: ((message: string) => void) | null = null;
+
 // Set when a signed-in session ends on its own (expired, signed out in another tab), so the
 // login page can say why. A flag, not router state: RequireTenantAccess's <Navigate> to the
 // same login URL can win the race and would drop the state.
@@ -46,9 +49,39 @@ export function registerSessionEndedHandler(listener: (loginUrl: string) => void
   };
 }
 
+export function registerTenantSuspendedHandler(listener: (message: string) => void): () => void {
+  tenantSuspendedListener = listener;
+  return () => {
+    if (tenantSuspendedListener === listener) {
+      tenantSuspendedListener = null;
+    }
+  };
+}
+
+export function registerTenantReadOnlyHandler(listener: (message: string) => void): () => void {
+  tenantReadOnlyListener = listener;
+  return () => {
+    if (tenantReadOnlyListener === listener) {
+      tenantReadOnlyListener = null;
+    }
+  };
+}
+
 function handleGlobalAuthError(error: unknown, skipGlobalAuthError?: boolean): void {
-  if (skipGlobalAuthError) return;
   if (!(error instanceof ApiHttpError)) return;
+
+  if (error.status === 403 && error.parsed.code === "TENANT_SUSPENDED") {
+    tenantSuspendedListener?.(error.parsed.message);
+    return;
+  }
+
+  if (error.status === 403 && error.parsed.code === "TENANT_READ_ONLY") {
+    tenantReadOnlyListener?.(error.parsed.message);
+    void queryClient.invalidateQueries({ queryKey: ["tenant"] });
+    return;
+  }
+
+  if (skipGlobalAuthError) return;
   if (error.status !== 401 || error.parsed.code !== "UNAUTHENTICATED") return;
   if (!sessionWasActive) return;
 
