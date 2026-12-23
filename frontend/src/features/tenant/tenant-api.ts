@@ -3,6 +3,7 @@ import { createContext, useContext } from "react";
 import { apiClient } from "@/api/client";
 import type { components } from "@/api/schema";
 import { unwrap } from "@/api/unwrap";
+import { ME_QUERY_KEY } from "@/features/auth/use-me";
 import type { ApiHttpError } from "@/lib/api-error";
 
 export type BusinessProfile = components["schemas"]["BusinessProfile"];
@@ -57,6 +58,8 @@ export function useUpdateTenantProfile(tenantId: string) {
     onSuccess: (updated) => {
       queryClient.setQueryData(tenantQueryKey(tenantId), updated);
       void queryClient.invalidateQueries({ queryKey: tenantQueryKey(tenantId) });
+      // /me carries the business name and timezone too (switcher, picker, dates): refresh it.
+      void queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
     },
   });
 }
