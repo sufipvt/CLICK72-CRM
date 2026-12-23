@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
-import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
@@ -11,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { resolvePostLoginPath } from "@/features/auth/AuthGuards";
+import { formatRetryWait, PasswordField, useCountdown } from "@/features/auth/account-ui";
 import { useLoginMutation, useLogoutMutation } from "@/features/auth/use-auth";
 import { fetchMe, ME_QUERY_KEY, useMe } from "@/features/auth/use-me";
 import { ApiHttpError } from "@/lib/api-error";
@@ -24,14 +24,6 @@ const loginSchema = z.object({
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
-function formatRetryWait(seconds: number): string {
-  if (seconds < 60) {
-    return "Try again in under a minute.";
-  }
-  const minutes = Math.ceil(seconds / 60);
-  return minutes === 1 ? "Try again in 1 minute." : `Try again in ${minutes} minutes.`;
-}
-
 export function LoginPage() {
   useDocumentTitle("Sign in");
 
@@ -42,13 +34,17 @@ export function LoginPage() {
   const nextParam = searchParams.get("next");
 
   const { authStatus, memberships } = useMe();
-  const [showPassword, setShowPassword] = useState(false);
   const [mfaPending, setMfaPending] = useState(false);
-  const [bannerError, setBannerError] = useState<{ message: string; requestId?: string } | null>(null);
-  const [retryRemainingSeconds, setRetryRemainingSeconds] = useState(0);
+  const [bannerError, setBannerError] = useState<{
+    message: string;
+    requestId?: string;
+    accountLocked?: boolean;
+  } | null>(null);
+  const [retryRemainingSeconds, setRetryRemainingSeconds] = useCountdown(0);
 
-  const sessionEnded =
-    hasSessionEndedNotice() || Boolean((location.state as { sessionEnded?: boolean } | null)?.sessionEnded);
+  const locationState = location.state as { sessionEnded?: boolean; passwordReset?: boolean } | null;
+  const sessionEnded = hasSessionEndedNotice() || Boolean(locationState?.sessionEnded);
+  const passwordReset = Boolean(locationState?.passwordReset);
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -71,14 +67,6 @@ export function LoginPage() {
   useEffect(() => {
     clearIntentionalLogout();
   }, []);
-
-  useEffect(() => {
-    if (retryRemainingSeconds <= 0) return;
-    const timer = window.setInterval(() => {
-      setRetryRemainingSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [retryRemainingSeconds]);
 
   if (authStatus === "loading") {
     return (
@@ -131,7 +119,10 @@ export function LoginPage() {
         if (status === 429 && (parsed.code === "RATE_LIMITED" || parsed.code === "ACCOUNT_LOCKED")) {
           const waitSeconds = parsed.retryAfterSeconds ?? 60;
           setRetryRemainingSeconds(waitSeconds);
-          setBannerError({ message: parsed.message });
+          setBannerError({
+            message: parsed.message,
+            accountLocked: parsed.code === "ACCOUNT_LOCKED",
+          });
           return;
         }
 
@@ -158,6 +149,11 @@ export function LoginPage() {
     }
   }
 
+  const watchedEmail = form.watch("email").trim();
+  const forgotPasswordTo = watchedEmail
+    ? `/forgot-password?email=${encodeURIComponent(watchedEmail)}`
+    : "/forgot-password";
+
   return (
     <main className="min-h-screen bg-surface-muted text-ink flex items-center justify-center p-4">
       <Card className="w-full max-w-md">
@@ -168,7 +164,16 @@ export function LoginPage() {
         </CardHeader>
 
         <CardContent className="space-y-4">
-          {sessionEnded && !bannerError && !isMfaBlocked ? (
+          {passwordReset && !bannerError && !isMfaBlocked ? (
+            <div
+              role="status"
+              className="rounded-md border border-brand-500/30 bg-brand-50 px-3 py-2.5 text-sm text-ink"
+            >
+              Your password was changed. Sign in with the new one.
+            </div>
+          ) : null}
+
+          {sessionEnded && !passwordReset && !bannerError && !isMfaBlocked ? (
             <div
               role="status"
               className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2.5 text-sm text-ink"
@@ -201,6 +206,9 @@ export function LoginPage() {
                 >
                   <p className="font-medium">{bannerError.message}</p>
                   {isLockedOut ? <p className="mt-1">{formatRetryWait(retryRemainingSeconds)}</p> : null}
+                  {bannerError.accountLocked ? (
+                    <p className="mt-1">Check your email for a link to choose a new password.</p>
+                  ) : null}
                   {bannerError.requestId ? (
                     <p className="mt-1 text-xs text-ink-muted">Request ID: {bannerError.requestId}</p>
                   ) : null}
@@ -235,28 +243,7 @@ export function LoginPage() {
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Password</FormLabel>
-                        <div className="relative">
-                          <FormControl>
-                            <Input
-                              type={showPassword ? "text" : "password"}
-                              autoComplete="current-password"
-                              className="min-h-11 pr-12"
-                              {...field}
-                            />
-                          </FormControl>
-                          <button
-                            type="button"
-                            aria-label={showPassword ? "Hide password" : "Show password"}
-                            onClick={() => setShowPassword((prev) => !prev)}
-                            className="absolute right-0 top-0 inline-flex h-11 w-11 items-center justify-center rounded-r-md text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 cursor-pointer"
-                          >
-                            {showPassword ? (
-                              <EyeOff className="h-4 w-4" aria-hidden="true" />
-                            ) : (
-                              <Eye className="h-4 w-4" aria-hidden="true" />
-                            )}
-                          </button>
-                        </div>
+                        <PasswordField field={field} autoComplete="current-password" />
                         <FormMessage />
                       </FormItem>
                     )}
@@ -270,7 +257,7 @@ export function LoginPage() {
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4 text-sm">
                 <Link
-                  to="/forgot-password"
+                  to={forgotPasswordTo}
                   className="inline-flex min-h-11 items-center text-brand-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-sm px-1"
                 >
                   Forgot password?

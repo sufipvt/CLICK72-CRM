@@ -39,24 +39,6 @@ function AuthPlaceholderShell({ title, description, children }: AuthShellProps) 
   );
 }
 
-export function RegisterPage() {
-  return <AuthPlaceholderShell title="Create account" description="Placeholder business registration screen." />;
-}
-
-export function VerifyEmailPage() {
-  return (
-    <AuthPlaceholderShell title="Verify email" description="Placeholder email verification confirmation screen." />
-  );
-}
-
-export function ForgotPasswordPage() {
-  return <AuthPlaceholderShell title="Forgot password" description="Placeholder password recovery request screen." />;
-}
-
-export function ResetPasswordPage() {
-  return <AuthPlaceholderShell title="Reset password" description="Placeholder password reset form screen." />;
-}
-
 export function AcceptInvitePage() {
   return (
     <AuthPlaceholderShell title="Accept invitation" description="Placeholder team invitation acceptance screen." />
