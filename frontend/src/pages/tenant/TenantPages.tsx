@@ -54,16 +54,6 @@ export function FollowUpsPage() {
   );
 }
 
-export function EmployeesPage() {
-  return (
-    <PlaceholderCard
-      title="Employees"
-      section="Team"
-      description="Workspace members, invitations, roles, and teams management placeholder."
-    />
-  );
-}
-
 export function ReportsPage() {
   return (
     <PlaceholderCard

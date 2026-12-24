@@ -9,6 +9,10 @@ type VerifyEmailRequest = components["schemas"]["VerifyEmailRequest"];
 type EmailOnlyRequest = components["schemas"]["EmailOnlyRequest"];
 type ResetPasswordRequest = components["schemas"]["ResetPasswordRequest"];
 type CheckInboxResponse = components["schemas"]["CheckInboxResponse"];
+export type InvitationLookupRequest = components["schemas"]["InvitationLookupRequest"];
+export type InvitationLookup = components["schemas"]["InvitationLookup"];
+export type InvitationAcceptRequest = components["schemas"]["InvitationAcceptRequest"];
+export type InvitationAcceptResponse = components["schemas"]["InvitationAcceptResponse"];
 
 export function useRegisterMutation() {
   return useMutation<CheckInboxResponse, ApiHttpError, RegisterRequest>({
@@ -67,6 +71,32 @@ export function useResetPasswordMutation() {
     mutationFn: async (body) => {
       unwrap(
         await apiClient.POST("/api/v1/auth/reset-password", {
+          body,
+        }),
+      );
+    },
+    meta: { skipGlobalAuthError: true },
+  });
+}
+
+export function useInviteLookupMutation() {
+  return useMutation<InvitationLookup, ApiHttpError, InvitationLookupRequest>({
+    mutationFn: async (body) => {
+      return unwrap(
+        await apiClient.POST("/api/v1/auth/invitations/lookup", {
+          body,
+        }),
+      );
+    },
+    meta: { skipGlobalAuthError: true },
+  });
+}
+
+export function useInviteAcceptMutation() {
+  return useMutation<InvitationAcceptResponse, ApiHttpError, InvitationAcceptRequest>({
+    mutationFn: async (body) => {
+      return unwrap(
+        await apiClient.POST("/api/v1/auth/invitations/accept", {
           body,
         }),
       );

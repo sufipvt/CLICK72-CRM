@@ -55,7 +55,7 @@ export const router = createBrowserRouter([
       },
       {
         path: "/accept-invite",
-        lazy: async () => ({ Component: (await import("@/pages/public/PublicPages")).AcceptInvitePage }),
+        lazy: async () => ({ Component: (await import("@/pages/public/AcceptInvitePage")).AcceptInvitePage }),
       },
       {
         path: "/t/:tenantId",
@@ -87,7 +87,35 @@ export const router = createBrowserRouter([
               },
               {
                 path: "employees",
-                lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).EmployeesPage }),
+                lazy: async () => ({
+                  Component: (await import("@/pages/tenant/employees/EmployeesLayout")).EmployeesLayout,
+                }),
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => ({
+                      Component: (await import("@/pages/tenant/employees/MembersPage")).MembersPage,
+                    }),
+                  },
+                  {
+                    path: "invitations",
+                    lazy: async () => ({
+                      Component: (await import("@/pages/tenant/employees/InvitationsPage")).InvitationsPage,
+                    }),
+                  },
+                  {
+                    path: "teams",
+                    lazy: async () => ({
+                      Component: (await import("@/pages/tenant/employees/TeamsPage")).TeamsPage,
+                    }),
+                  },
+                  {
+                    path: ":membershipId",
+                    lazy: async () => ({
+                      Component: (await import("@/pages/tenant/employees/MemberDetailPage")).MemberDetailPage,
+                    }),
+                  },
+                ],
               },
               {
                 path: "reports",
