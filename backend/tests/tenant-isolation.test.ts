@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { SYSTEM_ROLE_PERMISSIONS, type SystemRoleKey } from "@click72/shared";
 import type { Client } from "pg";
-import { SEED_TENANT_IDS } from "../scripts/seed";
+import { SEED_TENANT_IDS, seedId } from "../scripts/seed";
 import { app } from "../src/app";
 import {
   type ApiError,
@@ -31,6 +31,15 @@ let admin: Client;
 const FIXTURES: Record<string, (tenantId: string) => Promise<string>> = {
   "lost-reasons/{id}": (t) => firstId("SELECT id FROM lost_reasons WHERE tenant_id = $1 ORDER BY sort_order", t),
   "lead-sources/{id}": (t) => firstId("SELECT id FROM lead_sources WHERE tenant_id = $1 ORDER BY name", t),
+  // A non-manager member of a team the manager runs, so every role with user.view is in scope (D-028).
+  "members/{id}": (t) =>
+    firstId(
+      `SELECT tu.id FROM tenant_users tu JOIN team_members tm ON tm.tenant_user_id = tu.id
+       WHERE tu.tenant_id = $1 AND NOT tm.is_manager ORDER BY tu.id`,
+      t,
+    ),
+  "invitations/{id}": (t) => firstId("SELECT id FROM invitations WHERE tenant_id = $1 ORDER BY id", t),
+  "teams/{id}": (t) => firstId("SELECT id FROM teams WHERE tenant_id = $1 ORDER BY name", t),
 };
 
 async function firstId(sql: string, tenantId: string): Promise<string> {
@@ -55,8 +64,43 @@ async function urlFor(route: DocumentedRoute, tenantId: string, recordsOf: strin
   return url;
 }
 
-const send = (route: DocumentedRoute, url: string, cookie: string) =>
-  callJson<ApiError>(route.method, url, { cookie, body: route.method === "GET" ? undefined : {} });
+/**
+ * A valid body for every write route with a record param, keyed "<METHOD> <path>". Mandatory like FIXTURES:
+ * a missing row fails the suite. The cross-business tests send these, so the call gets past body validation
+ * and the record check itself must answer 404 (with `{}` a 422 would hide it). Routes that take no body
+ * list `{}`. The permission matrix keeps sending `{}`, so it never changes Demo data.
+ */
+const SAMPLE_BODIES: Record<string, unknown> = {
+  "PATCH /api/v1/t/{tenantId}/lost-reasons/{id}": { label: "Isolation probe" },
+  "PATCH /api/v1/t/{tenantId}/lead-sources/{id}": { name: "Isolation probe" },
+  "PATCH /api/v1/t/{tenantId}/members/{id}": { roleKey: "salesperson" },
+  "POST /api/v1/t/{tenantId}/members/{id}/deactivate": { handoverUserId: null },
+  "POST /api/v1/t/{tenantId}/members/{id}/reactivate": {},
+  "POST /api/v1/t/{tenantId}/invitations/{id}/resend": {},
+  "POST /api/v1/t/{tenantId}/invitations/{id}/revoke": {},
+  "PATCH /api/v1/t/{tenantId}/teams/{id}": { name: "Isolation probe" },
+  "PUT /api/v1/t/{tenantId}/teams/{id}/members": { members: [] },
+};
+
+const routeKey = (route: DocumentedRoute) => `${route.method} ${route.path}`;
+const needsSampleBody = (route: DocumentedRoute) => route.method !== "GET" && recordParams(route.path).length > 0;
+
+const send = (route: DocumentedRoute, url: string, cookie: string, sample = false) =>
+  callJson<ApiError>(route.method, url, {
+    cookie,
+    body: route.method === "GET" ? undefined : ((sample && SAMPLE_BODIES[routeKey(route)]) ?? {}),
+  });
+
+/** What is wrong with a cross-business answer, or null when it is a clean 404. */
+function crossBusinessProblem(route: DocumentedRoute, res: { status: number; text: string }): string | null {
+  if (res.status === 422) {
+    return `${routeKey(route)} → 422: body validation ran, the record check never did (fix its SAMPLE_BODIES row)`;
+  }
+  if (res.status !== 404 || leaks(res.text).length > 0) {
+    return `${routeKey(route)} → ${res.status} ${leaks(res.text).join(",")}`;
+  }
+  return null;
+}
 
 let routes: DocumentedRoute[];
 let demoMarkers: string[];
@@ -74,7 +118,9 @@ beforeAll(async () => {
   // Anything that would show Demo Business data leaked into a response.
   const { rows } = await admin.query<{ id: string }>(
     `SELECT id::text FROM lost_reasons WHERE tenant_id = $1 UNION ALL SELECT id::text FROM lead_sources WHERE tenant_id = $1
-     UNION ALL SELECT id::text FROM teams WHERE tenant_id = $1 UNION ALL SELECT id::text FROM tenant_users WHERE tenant_id = $1`,
+     UNION ALL SELECT id::text FROM teams WHERE tenant_id = $1 UNION ALL SELECT id::text FROM tenant_users WHERE tenant_id = $1
+     UNION ALL SELECT id::text FROM invitations WHERE tenant_id = $1
+     UNION ALL SELECT u.email FROM users u JOIN tenant_users tu ON tu.user_id = u.id WHERE tu.tenant_id = $1`,
     [demoId],
   );
   demoMarkers = [demoId, "Demo", ...rows.map((r) => r.id)];
@@ -100,13 +146,19 @@ describe("tenant isolation: built from the OpenAPI route list", () => {
     expect(missing).toEqual([]);
   });
 
+  test("every write route with a record param has a sample body, and no row is stale", () => {
+    const missing = routes.filter((r) => needsSampleBody(r) && !(routeKey(r) in SAMPLE_BODIES)).map(routeKey);
+    expect(missing).toEqual([]);
+    const known = new Set(routes.filter(needsSampleBody).map(routeKey));
+    expect(Object.keys(SAMPLE_BODIES).filter((k) => !known.has(k))).toEqual([]);
+  });
+
   test("Second Business owner, Demo Business tenant id → 404 on every route, no Demo data", async () => {
     const wrong: string[] = [];
     for (const route of routes) {
-      const res = await send(route, await urlFor(route, demoId, demoId), cookies.secondOwner as string);
-      if (res.status !== 404 || leaks(res.text).length > 0) {
-        wrong.push(`${route.method} ${route.path} → ${res.status} ${leaks(res.text).join(",")}`);
-      }
+      const res = await send(route, await urlFor(route, demoId, demoId), cookies.secondOwner as string, true);
+      const problem = crossBusinessProblem(route, res);
+      if (problem) wrong.push(problem);
     }
     expect(wrong).toEqual([]);
   });
@@ -114,10 +166,9 @@ describe("tenant isolation: built from the OpenAPI route list", () => {
   test("Second Business owner, own tenant id with Demo record ids → 404, no Demo data", async () => {
     const wrong: string[] = [];
     for (const route of routes.filter((r) => recordParams(r.path).length > 0)) {
-      const res = await send(route, await urlFor(route, secondId, demoId), cookies.secondOwner as string);
-      if (res.status !== 404 || leaks(res.text).length > 0) {
-        wrong.push(`${route.method} ${route.path} → ${res.status} ${leaks(res.text).join(",")}`);
-      }
+      const res = await send(route, await urlFor(route, secondId, demoId), cookies.secondOwner as string, true);
+      const problem = crossBusinessProblem(route, res);
+      if (problem) wrong.push(problem);
     }
     expect(wrong).toEqual([]);
   });
@@ -141,5 +192,28 @@ describe("permission matrix: SYSTEM_ROLE_PERMISSIONS against every marked route"
       }
     }
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("member scope inside one business (members.policy.ts, D-028)", () => {
+  const ownerMembership = seedId("8001", "member", 1);
+  const salesTwo = seedId("8001", "member", 4);
+
+  test("a Demo manager can't read a Demo member outside their teams: 404", async () => {
+    const outside = await callJson<ApiError>("GET", `/api/v1/t/${demoId}/members/${ownerMembership}`, {
+      cookie: cookies.manager,
+    });
+    expect(outside.status).toBe(404);
+    const inside = await callJson("GET", `/api/v1/t/${demoId}/members/${salesTwo}`, { cookie: cookies.manager });
+    expect(inside.status).toBe(200);
+  });
+
+  test("a Demo salesperson gets 403 on the list and on another member", async () => {
+    const list = await callJson<ApiError>("GET", `/api/v1/t/${demoId}/members`, { cookie: cookies.salesperson });
+    expect(list.status).toBe(403);
+    const other = await callJson<ApiError>("GET", `/api/v1/t/${demoId}/members/${salesTwo}`, {
+      cookie: cookies.salesperson,
+    });
+    expect(other.status).toBe(403);
   });
 });

@@ -64,7 +64,7 @@ Every non-2xx response:
 | POST | `/auth/logout` | session | ends this session |
 | POST | `/auth/forgot-password` | public | `{ email }` → 202 `{ message }` always |
 | POST | `/auth/reset-password` | public | `{ token, password }` → 204; ends all sessions; never signs in; bad link → 422 (`fields.token`), weak password → 422 (`fields.password`) |
-| POST | `/auth/invitations/lookup` · `/auth/invitations/accept` | public | `{ token }` / `{ token, name?, password? }` |
+| POST | `/auth/invitations/lookup` · `/auth/invitations/accept` | public | lookup `{ token }` → `{ businessName, roleName, email, accountExists }`; accept `{ token, name?, password? }` → `{ tenantId, newAccount }`. No account: name + password create a verified account and set the session cookie. Account exists: caller must be signed in as it, else 401 "Sign in as j•••@example.com to accept." Bad/expired/used/revoked → 422 (`fields.token`); 30/IP/hour (D-028) |
 | GET | `/me` | session | user, memberships `[{ tenantId, tenantName, role, permissions, timezone, country }]` |
 | PATCH | `/me` | session | name, phone, notification preferences |
 | POST | `/me/password` | session | current + new |
@@ -109,14 +109,18 @@ Every business route first answers the access rules in docs/04 §3 (404 outside 
 - Lists are `{ items, nextCursor: null }` (short lists, no paging). Same name or label in any case → 409 `CONFLICT`. Writes are audited (`tenant.updated`, `lost_reason.*`, `lead_source.*`).
 
 ### People
-| GET | `/t/{tenantId}/members` | `user.view` | filters: role, status, team |
-| GET | `/t/{tenantId}/members/{id}` | `user.view` + scope | profile, workload, performance summary |
-| POST | `/t/{tenantId}/invitations` | `user.invite` | `{ email, role, teamId? }`; plan limit |
-| POST | `/t/{tenantId}/invitations/{id}/resend` · `/revoke` | `user.invite` | |
-| PATCH | `/t/{tenantId}/members/{id}` | `user.change_role` | role, teams |
-| POST | `/t/{tenantId}/members/{id}/deactivate` | `user.deactivate` + step-up | `{ handoverUserId \| null }` |
-| POST | `/t/{tenantId}/members/{id}/reactivate` | `user.deactivate` | plan limit |
-| GET · POST · PATCH | `/t/{tenantId}/teams[/{id}]` · PUT `/t/{tenantId}/teams/{id}/members` | `team.manage` | |
+| GET | `/t/{tenantId}/members` | `user.view` + scope | filters `role, status, teamId`; cursor, oldest first. Item: `membershipId, userId, name, email, displayName, phone, role, status, teams [{ id, name, isManager }], joinedAt` |
+| GET | `/t/{tenantId}/members/{id}` | `user.view` + scope | `{id}` = membership id; out of scope → 404. Workload/performance summary comes with reports (Phase 4) |
+| PATCH | `/t/{tenantId}/members/{id}` | `user.change_role` | `{ roleKey?, teamIds? }`; owner not grantable (422), own role (403), last owner (409) |
+| POST | `/t/{tenantId}/members/{id}/deactivate` | `user.deactivate` (+ step-up in 1.5) | `{ handoverUserId \| null }`; open leads/follow-ups → 409 until Phase 3 handover; self 403, last owner 409 |
+| POST | `/t/{tenantId}/members/{id}/reactivate` | `user.deactivate` | same role, no teams; plan limit later |
+| GET | `/t/{tenantId}/invitations` | `user.invite` | open invites `{ id, email, role, team, invitedByName, expiresAt }` |
+| POST | `/t/{tenantId}/invitations` | `user.invite` | Idempotency-Key; `{ email, roleKey, teamId? }`; owner → 422; already a member → 409; 50/business/day; plan limit later |
+| POST | `/t/{tenantId}/invitations/{id}/resend` · `/revoke` | `user.invite` | resend → 201 new invitation (old link dead); revoke → 204; not open → 409 |
+| GET | `/t/{tenantId}/teams` | member | `{ id, name, memberCount }` |
+| POST · PATCH | `/t/{tenantId}/teams[/{id}]` | `team.manage` | `{ name }`; POST takes Idempotency-Key; same name → 409 |
+| PUT | `/t/{tenantId}/teams/{id}/members` | `team.manage` | `{ members: [{ membershipId, isManager }] }` replaces the list; active members of this business only (422 with fields) |
+| GET | `/t/{tenantId}/roles` | member | system roles `{ key, name, permissions }` |
 
 ### Leads
 | GET | `/t/{tenantId}/leads` | `lead.view` | `q, status[], assignee (uuid\|unassigned\|me), source[], createdFrom/To, followUpFrom/To, overdue, team, possibleDuplicate, archived, sort, limit, cursor` |

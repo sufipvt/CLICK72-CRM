@@ -30,7 +30,7 @@ export const LoginResponseSchema = z
 
 // ---- Sign-up, verification and password reset (step 1.3, D-027)
 
-const EmailSchema = z
+export const EmailSchema = z
   .string()
   .trim()
   .toLowerCase()
@@ -39,13 +39,13 @@ const EmailSchema = z
   .openapi({ example: "owner@example.com" });
 
 // The policy (length, common passwords, email in the password) is checked in the service, with a field message.
-const NewPasswordSchema = z
+export const NewPasswordSchema = z
   .string()
   .min(1, "Choose a password.")
   .max(PASSWORD_MAX_LENGTH, `Use at most ${PASSWORD_MAX_LENGTH} characters for the password.`)
   .openapi({ example: "a long passphrase you like" });
 
-const LinkTokenSchema = z
+export const LinkTokenSchema = z
   .string()
   .min(1, "This link has expired or was already used.")
   .max(200, "This link has expired or was already used.")

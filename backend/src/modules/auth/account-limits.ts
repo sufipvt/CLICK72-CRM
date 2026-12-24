@@ -13,6 +13,8 @@ export const ACCOUNT_LIMITS = {
   forgotPassword: { ip: 10, email: 3 },
   verifyEmail: { ip: 30 },
   resetPassword: { ip: 30 },
+  invitationLookup: { ip: 30 },
+  invitationAccept: { ip: 30 },
 } as const;
 
 export type AccountAction = keyof typeof ACCOUNT_LIMITS;

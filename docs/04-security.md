@@ -74,7 +74,7 @@ Counters live in Redis and are keyed by hashes of the email (account) and IP, ne
 - **Mandatory** for platform admins. Owners: optional by default, tenant setting `mfa_required` forces all members. Step-up MFA (re-enter code) for: export > 1,000 rows, integration connect/disconnect, role changes, billing changes, owner transfer.
 
 ### 2.6 Deactivation & revocation (BP §8.7)
-- Deactivate member → in one transaction: `tenant_users.status='deactivated'`, revoke that user's sessions **whose active tenant is this tenant**, cancel their pending reminders, hand over open leads/follow-ups (01-scope §5.5), audit.
+- Deactivate member → in one transaction: `tenant_users.status='deactivated'`, remove them from every team, switch fixed-user lead sources that point at them to `none`, cancel their pending reminders and hand over open leads/follow-ups (01-scope §5.5; until Phase 3 builds the handover, a member with open leads or follow-ups can't be deactivated: 409), audit. Sessions are **not** revoked: they carry no active business, so `requireTenant` refuses this business on the next request while the person's other businesses keep working (D-028).
 - Platform suspension of a tenant → every request for that tenant returns `403 TENANT_SUSPENDED` (checked by `requireTenant` on every request — no caching longer than 30 s).
 - Auth caching: guard may cache session lookup ≤ 30 s **in-process** keyed by token hash; any revoke publishes `NOTIFY session_revoked` to drop caches instantly. **Not built yet** (D-024): every request reads Postgres until measurements show the need.
 
@@ -113,12 +113,14 @@ Rules:
 | Manager | `assigned_user_id ∈ members(managed teams)` ∪ `assigned_user_id IS NULL` | assignee ∈ members(managed teams) | of visible leads | team |
 | Salesperson | `assigned_user_id = me` | `assigned_user_id = me` | of visible leads | own |
 
+**Members** (`members.policy.ts`, step 1.4, D-028): owner → every member; manager → members of teams where they are `is_manager`, plus themselves; salesperson → only themselves (and no `user.view`, so 403 on the routes). Out of scope → 404. Team names and sizes are visible to every member.
+
 Implemented once in `LeadPolicy.scopeWhere(ctx)` and reused by list, search, export, reports, notifications, and any future AI feature.
 
 ### 3.2 Tenant-isolation test suite (runs on every PR)
 Seeds tenants A and B with users of every role, then for **every route in the OpenAPI spec** (generated list, so new routes are covered automatically): call as A-owner with B's resource ids → expect 404/403 and no B data in body. Also: salesperson-A1 vs salesperson-A2's lead; manager outside their team; deactivated user's old cookie; suspended tenant. Failing = merge blocked.
 
-Built in step 1.2 as `backend/tests/tenant-isolation.test.ts` (D-026): fixtures are Demo Business and Second Business from the seed. A table maps each record param (`"<segment>/{param}"`, e.g. `lost-reasons/{id}`) to a query for a real id in a given business; **a param without a fixture fails the suite**. For every route: Second's owner with Demo's tenant id → 404; Second's tenant id with Demo's record ids → 404; the body must hold no Demo id or name. A permission matrix calls every route as each system role (`SYSTEM_ROLE_PERMISSIONS`): a role without the key gets 403, one with it gets past the checks. Deactivated member, suspended and read-only businesses are in `tenant-access.test.ts`. The lead scope cases (salesperson vs salesperson, manager outside their team) arrive with the leads routes.
+Built in step 1.2 as `backend/tests/tenant-isolation.test.ts` (D-026): fixtures are Demo Business and Second Business from the seed. A table maps each record param (`"<segment>/{param}"`, e.g. `lost-reasons/{id}`) to a query for a real id in a given business; **a param without a fixture fails the suite**. Likewise every POST/PUT/PATCH route with a record param needs a valid body in `SAMPLE_BODIES` (step 1.4): the cross-business calls send it, and a 422 there fails the suite, because it means body validation answered before the record check. For every route: Second's owner with Demo's tenant id → 404; Second's tenant id with Demo's record ids → 404; the body must hold no Demo id or name. A permission matrix calls every route as each system role (`SYSTEM_ROLE_PERMISSIONS`): a role without the key gets 403, one with it gets past the checks. Deactivated member, suspended and read-only businesses are in `tenant-access.test.ts`. The lead scope cases (salesperson vs salesperson, manager outside their team) arrive with the leads routes.
 
 ## 4. Super Admin & support access (BP §3.1)
 
@@ -208,7 +210,7 @@ Built in step 1.2 as `backend/tests/tenant-isolation.test.ts` (D-026): fixtures 
 ## 11. Audit logging (BP §8.8)
 
 Events (all with actor, tenant, IP, request id, safe metadata):
-`auth.login` (every successful sign-in, tenant NULL) · `auth.logout` · `auth.login_failed` (email hashed) · `auth.locked` · `auth.password_changed` · `auth.password_reset_requested/completed` · `auth.mfa_enabled/disabled` · `session.revoked` · `user.invited` · `user.joined` · `user.role_changed` · `user.deactivated/reactivated` · `team.*` · `lead.created` · `lead.updated` (field names only) · `lead.status_changed` · `lead.assigned/reassigned/bulk_assigned` · `lead.archived/restored/merged` · `lead.duplicate_forced` · `export.leads` · `integration.connected/disconnected/key_rotated/paused` · `tenant.updated` (field names only) · `lost_reason.created/updated` · `lead_source.created/updated` · `subscription.*` · `support.grant_requested/approved/used/expired` · `platform.*`.
+`auth.login` (every successful sign-in, tenant NULL) · `auth.logout` · `auth.login_failed` (email hashed) · `auth.locked` · `auth.password_changed` · `auth.password_reset_requested/completed` · `auth.mfa_enabled/disabled` · `session.revoked` · `invitation.created/resent/revoked/accepted` · `member.joined` · `member.role_changed` · `member.teams_changed` · `member.deactivated/reactivated` · `team.created/renamed/members_replaced` · `lead.created` · `lead.updated` (field names only) · `lead.status_changed` · `lead.assigned/reassigned/bulk_assigned` · `lead.archived/restored/merged` · `lead.duplicate_forced` · `export.leads` · `integration.connected/disconnected/key_rotated/paused` · `tenant.updated` (field names only) · `lost_reason.created/updated` · `lead_source.created/updated` · `subscription.*` · `support.grant_requested/approved/used/expired` · `platform.*`.
 
 Append-only at DB level (§4 of 03-data-model). Owners can view and filter the tenant audit log; nobody can edit or delete it.
 

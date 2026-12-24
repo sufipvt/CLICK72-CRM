@@ -81,6 +81,8 @@ export async function processAuthEmail(job: AuthEmailJob, send: SendEmail = send
     return "sent";
   }
 
+  if (job.kind === "invite") return processInvite(job, deliver, skip, now);
+
   // shortcut: these two have no sent_at, so a manual re-run of the same job sends again; BullMQ's jobId and
   // Resend's Idempotency-Key stop accidental repeats. Add a notice table if that ever matters.
   if (job.kind === "password_changed") {
@@ -94,5 +96,47 @@ export async function processAuthEmail(job: AuthEmailJob, send: SendEmail = send
   );
   if (user?.status !== "active") return skip("user_inactive");
   await deliver(user.email, templates.signupExists(user.name));
+  return "sent";
+}
+
+/**
+ * Invite email (D-028). Read through RLS for the invitation's business, sent only while the invitation is open,
+ * unexpired and not yet sent; `sent_at` is set after the provider accepted it.
+ */
+async function processInvite(
+  job: Extract<AuthEmailJob, { kind: "invite" }>,
+  deliver: (to: string, email: RenderedEmail) => Promise<void>,
+  skip: (reason: string) => AuthEmailResult,
+  now: Date,
+): Promise<AuthEmailResult> {
+  const row = await db.asWorker(job.tenantId, async (tx) => {
+    const invite = await tx.invitation.findUnique({
+      where: { id: job.invitationId },
+      select: {
+        email: true,
+        expiresAt: true,
+        acceptedAt: true,
+        revokedAt: true,
+        sentAt: true,
+        invitedBy: true,
+        role: { select: { name: true } },
+        tenant: { select: { name: true } },
+      },
+    });
+    if (!invite) return null;
+    const inviter = await tx.user.findUnique({ where: { id: invite.invitedBy }, select: { name: true } });
+    return { ...invite, inviterName: inviter?.name ?? null };
+  });
+  if (!row) return skip("missing");
+  if (row.sentAt) return skip("already_sent");
+  if (row.acceptedAt) return skip("used");
+  if (row.revokedAt) return skip("revoked");
+  if (row.expiresAt <= now) return skip("expired");
+
+  const token = decryptSecret(job.token);
+  await deliver(row.email, templates.invite(row.email, row.tenant.name, row.role.name, row.inviterName, token));
+  await db.asWorker(job.tenantId, (tx) =>
+    tx.invitation.updateMany({ where: { id: job.invitationId, sentAt: null }, data: { sentAt: new Date() } }),
+  );
   return "sent";
 }

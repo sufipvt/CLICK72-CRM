@@ -20,11 +20,14 @@ export type AuthEmailJob =
   | { kind: "reset"; tokenId: string; token: string }
   | { kind: "locked"; tokenId: string; token: string }
   | { kind: "password_changed"; tokenId: string }
-  | { kind: "signup_exists"; userId: string; noticeId: string };
+  | { kind: "signup_exists"; userId: string; noticeId: string }
+  /** Step 1.4 (D-028). tenantId lets the worker read the invitation through RLS (db.asWorker). */
+  | { kind: "invite"; tenantId: string; invitationId: string; token: string };
 
 /** Deterministic, no ":" (BullMQ refuses it in custom ids). */
 export function authEmailJobId(job: AuthEmailJob): string {
   if (job.kind === "signup_exists") return `auth-${job.noticeId}`;
+  if (job.kind === "invite") return `invite-${job.invitationId}`;
   if (job.kind === "password_changed") return `auth-${job.tokenId}-changed`;
   return `auth-${job.tokenId}`;
 }

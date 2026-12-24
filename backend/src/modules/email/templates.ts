@@ -96,6 +96,19 @@ export const templates = {
       { label: "Reset my password", url: appLink("/forgot-password") },
     ),
 
+  /** Step 1.4 (D-028). `name` is the invited email: the person may have no account (and no name) yet. */
+  invite: (to: string, business: string, role: string, inviter: string | null, token: string) =>
+    render(
+      "invite",
+      "You're invited to join a business on Click 72 CRM",
+      to,
+      [
+        `${inviter ?? "Someone"} invited you to join ${business} on Click 72 CRM as ${role}.`,
+        "This link works once and expires in 7 days. If you were not expecting this, you can ignore this email.",
+      ],
+      { label: "Accept the invitation", url: appLink("/accept-invite", token) },
+    ),
+
   passwordChanged: (name: string) =>
     render(
       "password_changed",

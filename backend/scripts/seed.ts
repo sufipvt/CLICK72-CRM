@@ -21,6 +21,8 @@ interface SeedBusiness {
   slug: string;
   members: SeedMember[];
   team?: { name: string; managerN: number; memberNs: number[] };
+  /** Open invitations (step 1.4), so the invitations screen has a row. Invited by member n = 1 (the owner). */
+  invites?: { n: number; email: string; role: SystemRoleKey }[];
 }
 
 const BUSINESSES: SeedBusiness[] = [
@@ -35,6 +37,7 @@ const BUSINESSES: SeedBusiness[] = [
       { n: 4, email: "sales2@demo.click72.test", name: "Demo Salesperson Two", role: "salesperson" },
     ],
     team: { name: "Sales Team", managerN: 2, memberNs: [3, 4] },
+    invites: [{ n: 1, email: "sales3@demo.click72.test", role: "salesperson" }],
   },
   {
     // Exists so that isolation between businesses can be checked by hand.
@@ -48,10 +51,10 @@ const BUSINESSES: SeedBusiness[] = [
   },
 ];
 
-const ID_KINDS = { tenant: 1, user: 2, member: 3, team: 4, source: 5, reason: 6 } as const;
+const ID_KINDS = { tenant: 1, user: 2, member: 3, team: 4, source: 5, reason: 6, invite: 7 } as const;
 
 /** Fixed, valid UUIDv7s: the same row gets the same id on every machine and every run. */
-function seedId(block: string, kind: keyof typeof ID_KINDS, n = 1): string {
+export function seedId(block: string, kind: keyof typeof ID_KINDS, n = 1): string {
   return `019b0000-0000-7000-${block}-${String(ID_KINDS[kind]).padStart(4, "0")}${String(n).padStart(8, "0")}`;
 }
 
@@ -65,6 +68,7 @@ export async function runSeed({ password }: { password: string }): Promise<strin
   const { withTenant } = await import("../src/lib/db");
   const { hashPassword } = await import("../src/lib/password");
   const { createBusinessWithDefaults } = await import("../src/modules/tenant/create-business");
+  const { hashSessionToken, randomTokenBase64Url } = await import("../src/lib/hash");
 
   const passwordHash = await hashPassword(password);
   const now = new Date();
@@ -109,6 +113,23 @@ export async function runSeed({ password }: { password: string }): Promise<strin
             teamId,
             tenantUserId: seedId(block, "member", n),
             isManager: n === team.managerN,
+          })),
+          skipDuplicates: true,
+        });
+      }
+      if (business.invites) {
+        const roles = await tx.role.findMany({ where: { tenantId: null, isSystem: true } });
+        // A random token nobody knows: the row is for the list screen. Invite someone for a working link.
+        await tx.invitation.createMany({
+          data: business.invites.map((inv) => ({
+            id: seedId(block, "invite", inv.n),
+            tenantId,
+            email: inv.email,
+            roleId: roles.find((r) => r.key === inv.role)?.id as string,
+            teamId: team ? seedId(block, "team") : null,
+            tokenHash: hashSessionToken(randomTokenBase64Url(32)),
+            invitedBy: seedId(block, "user", 1),
+            expiresAt: new Date(now.getTime() + 7 * 86_400_000),
           })),
           skipDuplicates: true,
         });

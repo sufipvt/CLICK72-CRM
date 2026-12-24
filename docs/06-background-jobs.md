@@ -23,7 +23,7 @@ BP §10: *the reminder system must be independent of the frontend.* BP §4 M7: *
 | `integrations` — `health` | repeatable every 15 min | 1 | — | fixed |
 | `exports` — `generate` | export route | 2 | 1 m, 5 m | `export-<exportId>` |
 | `billing` — `event` | Razorpay hook | 2 | 1 m, 5 m, 30 m, 2 h | `rzp-<eventId>` |
-| `auth-email` — verify / reset / locked / signup_exists / password_changed (invite in 1.4) | auth routes, login lock | 5 | 30 s, 2 m, 10 m → failed | `auth-<tokenId>`, `auth-<tokenId>-changed`, `auth-<noticeId>` |
+| `auth-email` — verify / reset / locked / signup_exists / password_changed / invite | auth routes, login lock, invitation routes | 5 | 30 s, 2 m, 10 m → failed | `auth-<tokenId>`, `auth-<tokenId>-changed`, `auth-<noticeId>`, `invite-<invitationId>` |
 | `maintenance` — `reconcile` | repeatable every minute | 1 | — | fixed |
 | `maintenance` — `retention`, `session-cleanup` | repeatable daily 02:30 IST / hourly | 1 | next run | fixed |
 | `digest` — `daily` (optional per business) | repeatable 08:00 in each tenant's tz (scheduler job fans out) | 2 | 15 m | `digest-<tenantId>-<date>` |
@@ -31,7 +31,7 @@ BP §10: *the reminder system must be independent of the frontend.* BP §4 M7: *
 Failed/dead counts and oldest-waiting age per queue are shown on the platform health page and alerted (§6).
 
 ### 2.1 `auth-email` (step 1.3, D-027)
-- **Kinds.** `verify` (email_verifications row), `reset` and `locked` (password_resets row), `password_changed` (the used reset row, job id `auth-<tokenId>-changed`), `signup_exists` (user id + a fresh notice id; links to the forgot-password page, no token).
+- **Kinds.** `verify` (email_verifications row), `reset` and `locked` (password_resets row), `password_changed` (the used reset row, job id `auth-<tokenId>-changed`), `signup_exists` (user id + a fresh notice id; links to the forgot-password page, no token), `invite` (step 1.4, D-028: tenant id + invitation id + encrypted token; the worker reads the invitation, business, role and inviter through `db.asWorker(tenantId)` and sends only while the invitation is open, unexpired and `sent_at IS NULL`; the address comes from the invitation row).
 - **Data.** Token kinds carry the raw link token encrypted with `encryptSecret` (only its hash is in Postgres, so the worker couldn't build the link otherwise). No email address: the worker reads it from `users`. Jobs are removed on completion; failed ones after a day.
 - **Idempotent.** The worker re-reads the row in `db.asWorkerGlobal` and sends a token email only while it is unused, unexpired, not yet sent (`sent_at IS NULL`) and its user is `active` (verify: also not yet verified). `sent_at` is set after the provider accepted it, so a failed send is retried and a re-run sends nothing. `password_changed` and `signup_exists` have no `sent_at`; the job id and the provider idempotency key stop repeats.
 - **Providers.** `EMAIL_PROVIDER=mailpit` (local: `POST {MAILPIT_URL}/api/v1/send`, UI at http://localhost:8025) or `resend` (production: `https://api.resend.com/emails`, `Idempotency-Key` = job id). Both use `fetch` with a 10 s timeout and check `res.ok`; production refuses to start with anything but `resend` + `EMAIL_API_KEY`.
