@@ -35,19 +35,23 @@ export const router = createBrowserRouter([
       },
       {
         path: "/register",
-        lazy: async () => ({ Component: (await import("@/pages/public/PublicPages")).RegisterPage }),
+        lazy: async () => ({ Component: (await import("@/pages/public/RegisterPage")).RegisterPage }),
+      },
+      {
+        path: "/check-inbox",
+        lazy: async () => ({ Component: (await import("@/pages/public/CheckInboxPage")).CheckInboxPage }),
       },
       {
         path: "/verify-email",
-        lazy: async () => ({ Component: (await import("@/pages/public/PublicPages")).VerifyEmailPage }),
+        lazy: async () => ({ Component: (await import("@/pages/public/VerifyEmailPage")).VerifyEmailPage }),
       },
       {
         path: "/forgot-password",
-        lazy: async () => ({ Component: (await import("@/pages/public/PublicPages")).ForgotPasswordPage }),
+        lazy: async () => ({ Component: (await import("@/pages/public/ForgotPasswordPage")).ForgotPasswordPage }),
       },
       {
         path: "/reset-password",
-        lazy: async () => ({ Component: (await import("@/pages/public/PublicPages")).ResetPasswordPage }),
+        lazy: async () => ({ Component: (await import("@/pages/public/ResetPasswordPage")).ResetPasswordPage }),
       },
       {
         path: "/accept-invite",

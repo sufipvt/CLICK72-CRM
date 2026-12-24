@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { UnverifiedEmailBanner } from "@/features/auth/account-ui";
 import { useLogoutMutation } from "@/features/auth/use-auth";
 import { useCan, useCurrentMembership } from "@/features/auth/use-can";
 import { useMe } from "@/features/auth/use-me";
@@ -308,14 +309,7 @@ export function AppShell() {
             </div>
           ) : null}
 
-          {user && !user.emailVerified ? (
-            <div
-              role="status"
-              className="border-b border-warning/30 bg-warning/10 px-4 py-2 text-center text-xs font-medium text-ink sm:text-sm"
-            >
-              Please confirm your email address.
-            </div>
-          ) : null}
+          {user && !user.emailVerified ? <UnverifiedEmailBanner email={user.email} /> : null}
 
           <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 p-4 pb-24 focus:outline-none md:p-6 md:pb-8">
             <Outlet />
