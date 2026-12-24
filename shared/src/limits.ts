@@ -18,3 +18,6 @@ export const IDEMPOTENCY_KEY_MAX_LEN = 100;
 export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{8,100}$/;
 
 export const DEFAULT_REMINDER_OFFSET_MIN = 60;
+
+/** Invitation links work once, for this many days (docs/01 §5.12). */
+export const INVITE_TTL_DAYS = 7;

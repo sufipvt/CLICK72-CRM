@@ -5,6 +5,7 @@ import { getSessionCookieName } from "../../src/lib/cookies";
 import { redis } from "../../src/lib/redis";
 import { ACCOUNT_KEY_PREFIX } from "../../src/modules/auth/account-limits";
 import { LOGIN_KEY_PREFIX } from "../../src/modules/auth/login-limits";
+import { INVITE_LIMIT_KEY_PREFIX } from "../../src/modules/invitations/invitations.service";
 import { resetTestTables } from "./test-db";
 
 export const SEED_PASSWORD = "seed-test-password";
@@ -24,7 +25,7 @@ export async function freshSeed(admin: Client): Promise<void> {
 
 export async function clearLoginCounters(): Promise<void> {
   if (redis.status === "wait") await redis.connect();
-  for (const prefix of [LOGIN_KEY_PREFIX, ACCOUNT_KEY_PREFIX]) {
+  for (const prefix of [LOGIN_KEY_PREFIX, ACCOUNT_KEY_PREFIX, INVITE_LIMIT_KEY_PREFIX]) {
     let cursor = "0";
     do {
       const [next, keys] = await redis.scan(cursor, "MATCH", `${prefix}*`, "COUNT", 500);

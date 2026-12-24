@@ -118,9 +118,11 @@ Extra policy (step 1.1, D-024): `tenant_users_self_select` — `FOR SELECT TO c7
 
 **`teams`** — id · tenant_id · name · UNIQUE(tenant_id, name) · created_at. (Needed for the Manager scope in BP §3.3 — not in the Blueprint's table list.)
 
-**`team_members`** — tenant_id · team_id · tenant_user_id · is_manager bool · PK(team_id, tenant_user_id). A manager manages every team where `is_manager = true`.
+**`team_members`** — tenant_id · team_id · tenant_user_id · is_manager bool · PK(team_id, tenant_user_id). A manager manages every team where `is_manager = true`. `c72_app` may DELETE here (step 1.4, D-028): deactivation removes the member's rows and `PUT /teams/{id}/members` replaces a team's list.
 
-**`invitations`** — id · tenant_id · email citext · role_id · team_id NULL · token_hash · invited_by · expires_at (7 d) · accepted_at · revoked_at · UNIQUE(tenant_id, email) WHERE open.
+**`invitations`** — id · tenant_id · email citext · role_id · team_id NULL · token_hash · invited_by (user id) · expires_at (7 d) · accepted_at · revoked_at · sent_at (step 1.4: the worker sent the email) · UNIQUE(tenant_id, email) WHERE open. Resend revokes the row and inserts a new one.
+
+Extra policy (step 1.4, D-028): `invitations_token_select` — `FOR SELECT TO c72_app USING (app_tenant_id() IS NULL AND token_hash = app_invite_token_hash())`. `app_invite_token_hash()` decodes the hex setting `app.invite_token_hash` and is NULL when it is missing or empty. Only with no tenant set, and only for the hash the public lookup/accept route set, may `c72_app` read that one invitation (it reads just `tenant_id`, then continues in `db.withTenant`).
 
 ### 3.3 Leads (RLS)
 

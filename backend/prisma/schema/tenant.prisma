@@ -113,6 +113,7 @@ model Invitation {
   expiresAt  DateTime  @map("expires_at") @db.Timestamptz
   acceptedAt DateTime? @map("accepted_at") @db.Timestamptz
   revokedAt  DateTime? @map("revoked_at") @db.Timestamptz
+  sentAt     DateTime? @map("sent_at") @db.Timestamptz
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   role   Role   @relation(fields: [roleId], references: [id], onDelete: Restrict)

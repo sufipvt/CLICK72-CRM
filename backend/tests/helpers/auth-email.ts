@@ -14,12 +14,14 @@ export async function queuedAuthEmails(): Promise<{ id: string; data: AuthEmailJ
   return jobs.map((j) => ({ id: j.id as string, data: j.data }));
 }
 
-/** The raw link token carried (encrypted) by the only queued job of `kind`. */
-export async function queuedToken(kind: "verify" | "reset" | "locked"): Promise<{ tokenId: string; token: string }> {
+/** The raw link token carried (encrypted) by the only queued job of `kind`. For invites, tokenId is the invitation id. */
+export async function queuedToken(
+  kind: "verify" | "reset" | "locked" | "invite",
+): Promise<{ tokenId: string; token: string }> {
   const jobs = (await queuedAuthEmails()).filter((j) => j.data.kind === kind);
   if (jobs.length !== 1) throw new Error(`Expected one queued ${kind} email, found ${jobs.length}`);
-  const data = jobs[0]?.data as { tokenId: string; token: string };
-  return { tokenId: data.tokenId, token: decryptSecret(data.token) };
+  const data = jobs[0]?.data as { tokenId?: string; invitationId?: string; token: string };
+  return { tokenId: (data.tokenId ?? data.invitationId) as string, token: decryptSecret(data.token) };
 }
 
 /** A fake provider that records what would have been sent. */
