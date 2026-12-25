@@ -16,6 +16,7 @@ import { Select } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { showToast } from "@/components/ui/toast";
 import { useCan } from "@/features/auth/use-can";
+import { useActiveMembers, useTeams } from "@/features/team/team-api";
 import {
   type LeadSource,
   useCreateLeadSource,
@@ -46,18 +47,31 @@ const SOURCE_TYPE_LABELS: Record<LeadSource["type"], string> = {
   other: "Other",
 };
 
-const AUTO_ASSIGN_LABELS: Record<LeadSource["autoAssignMode"], string> = {
-  none: "No automatic assignment",
-  round_robin: "Round-robin (team)",
-  fixed_user: "Fixed member",
-};
-
-const leadSourceSchema = z.object({
-  name: z.string().trim().min(1, "Enter a name for the source.").max(80, "Use at most 80 characters."),
-  type: z.enum(["manual", "website", "google_ads", "meta", "zapier", "import", "other"]),
-  status: z.enum(["active", "inactive"]),
-  autoAssignMode: z.enum(["none", "round_robin", "fixed_user"]),
-});
+const leadSourceSchema = z
+  .object({
+    name: z.string().trim().min(1, "Enter a name for the source.").max(80, "Use at most 80 characters."),
+    type: z.enum(["manual", "website", "google_ads", "meta", "zapier", "import", "other"]),
+    status: z.enum(["active", "inactive"]),
+    autoAssignMode: z.enum(["none", "round_robin", "fixed_user"]),
+    autoAssignTeamId: z.string(),
+    autoAssignUserId: z.string(),
+  })
+  .superRefine((values, ctx) => {
+    if (values.autoAssignMode === "round_robin" && !values.autoAssignTeamId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["autoAssignTeamId"],
+        message: "Select a team for round-robin assignment.",
+      });
+    }
+    if (values.autoAssignMode === "fixed_user" && !values.autoAssignUserId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["autoAssignUserId"],
+        message: "Select an active member.",
+      });
+    }
+  });
 
 type LeadSourceFormValues = z.infer<typeof leadSourceSchema>;
 
@@ -66,9 +80,12 @@ export function LeadSourcesPage() {
 
   const { tenantId = "" } = useParams();
   const canManage = useCan("settings.manage");
+  const canViewMembers = useCan("user.view");
   const isReadOnly = useReadOnly();
 
   const { data, isPending, isError, error, refetch } = useLeadSources(tenantId);
+  const teamsQuery = useTeams(tenantId);
+  const activeMembersQuery = useActiveMembers(tenantId, canViewMembers);
   const createMutation = useCreateLeadSource(tenantId);
   const updateMutation = useUpdateLeadSource(tenantId);
 
@@ -84,8 +101,12 @@ export function LeadSourcesPage() {
       type: "manual",
       status: "active",
       autoAssignMode: "none",
+      autoAssignTeamId: "",
+      autoAssignUserId: "",
     },
   });
+
+  const watchedAutoAssignMode = form.watch("autoAssignMode");
 
   function openCreateSheet() {
     setEditingSource(null);
@@ -96,6 +117,8 @@ export function LeadSourcesPage() {
       type: "manual",
       status: "active",
       autoAssignMode: "none",
+      autoAssignTeamId: "",
+      autoAssignUserId: "",
     });
     setSheetOpen(true);
   }
@@ -108,6 +131,8 @@ export function LeadSourcesPage() {
       type: source.type,
       status: source.status,
       autoAssignMode: source.autoAssignMode,
+      autoAssignTeamId: source.autoAssignTeamId ?? "",
+      autoAssignUserId: source.autoAssignUserId ?? "",
     });
     setSheetOpen(true);
   }
@@ -115,18 +140,22 @@ export function LeadSourcesPage() {
   async function onSubmit(values: LeadSourceFormValues) {
     setSheetError(null);
     const savingExisting = editingSource !== null;
+    const autoAssignTeamId = values.autoAssignMode === "round_robin" ? values.autoAssignTeamId || null : null;
+    const autoAssignUserId = values.autoAssignMode === "fixed_user" ? values.autoAssignUserId || null : null;
 
     try {
       if (savingExisting) {
-        const body: Parameters<typeof updateMutation.mutateAsync>[0]["body"] = {
-          name: values.name,
-          type: values.type,
-          status: values.status,
-        };
-        if (values.autoAssignMode === "none" && editingSource.autoAssignMode !== "none") {
-          body.autoAssignMode = "none";
-        }
-        await updateMutation.mutateAsync({ id: editingSource.id, body });
+        await updateMutation.mutateAsync({
+          id: editingSource.id,
+          body: {
+            name: values.name,
+            type: values.type,
+            status: values.status,
+            autoAssignMode: values.autoAssignMode,
+            autoAssignTeamId,
+            autoAssignUserId,
+          },
+        });
         showToast({ message: "Lead source updated.", variant: "success" });
       } else {
         await createMutation.mutateAsync({
@@ -134,7 +163,9 @@ export function LeadSourcesPage() {
             name: values.name,
             type: values.type,
             status: values.status,
-            autoAssignMode: "none",
+            autoAssignMode: values.autoAssignMode,
+            autoAssignTeamId,
+            autoAssignUserId,
           },
           idempotencyKey,
         });
@@ -154,7 +185,14 @@ export function LeadSourcesPage() {
         if (err.status === 422 && err.parsed.fieldList.length > 0) {
           let unmapped = false;
           for (const field of err.parsed.fieldList) {
-            if (field.path === "name" || field.path === "type" || field.path === "status") {
+            if (
+              field.path === "name" ||
+              field.path === "type" ||
+              field.path === "status" ||
+              field.path === "autoAssignMode" ||
+              field.path === "autoAssignTeamId" ||
+              field.path === "autoAssignUserId"
+            ) {
               form.setError(field.path, { message: field.message });
             } else {
               unmapped = true;
@@ -182,7 +220,23 @@ export function LeadSourcesPage() {
   }
 
   const sources = data?.items ?? [];
+  const teams = teamsQuery.data?.items ?? [];
+  const activeMembers = activeMembersQuery.data ?? [];
+  const teamNameById = new Map(teams.map((t) => [t.id, t.name]));
+  const memberNameById = new Map(activeMembers.map((m) => [m.membershipId, m.displayName?.trim() || m.name]));
   const submitting = createMutation.isPending || updateMutation.isPending;
+
+  function formatAutoAssignSummary(source: LeadSource): string {
+    if (source.autoAssignMode === "round_robin") {
+      const teamName = source.autoAssignTeamId ? teamNameById.get(source.autoAssignTeamId) : undefined;
+      return teamName ? `Share between team: ${teamName}` : "Share between a team";
+    }
+    if (source.autoAssignMode === "fixed_user") {
+      const memberName = source.autoAssignUserId ? memberNameById.get(source.autoAssignUserId) : undefined;
+      return memberName ? `Always assign to: ${memberName}` : "Always the same person";
+    }
+    return "No automatic assignment";
+  }
 
   return (
     <div className="space-y-6">
@@ -222,7 +276,7 @@ export function LeadSourcesPage() {
                       {source.status === "active" ? "Active" : "Inactive"}
                     </Badge>
                   </div>
-                  <p className="text-xs text-ink-muted">Auto-assign: {AUTO_ASSIGN_LABELS[source.autoAssignMode]}</p>
+                  <p className="text-xs text-ink-muted">Auto-assign: {formatAutoAssignSummary(source)}</p>
                 </div>
 
                 {canManage ? (
@@ -250,7 +304,7 @@ export function LeadSourcesPage() {
             <SheetTitle>{editingSource ? "Edit lead source" : "Add lead source"}</SheetTitle>
             <SheetDescription>
               {editingSource
-                ? "Update source name, channel type, or active status."
+                ? "Update source name, channel type, status, or automatic lead assignment."
                 : "Create a new source for manual or incoming leads."}
             </SheetDescription>
           </SheetHeader>
@@ -343,35 +397,91 @@ export function LeadSourcesPage() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Auto-assign</FormLabel>
-                    {editingSource && editingSource.autoAssignMode !== "none" ? (
-                      <div className="space-y-2">
-                        <p className="rounded-md border border-border bg-surface-muted px-3 py-2 text-sm text-ink">
-                          Current: {AUTO_ASSIGN_LABELS[editingSource.autoAssignMode]}
-                        </p>
-                        <FormControl>
-                          <Select disabled={isReadOnly || submitting} {...field}>
-                            <option value={editingSource.autoAssignMode}>
-                              Keep current ({AUTO_ASSIGN_LABELS[editingSource.autoAssignMode]})
-                            </option>
-                            <option value="none">No automatic assignment</option>
-                          </Select>
-                        </FormControl>
-                        <p className="text-xs text-ink-muted">Team and member pickers arrive in a later update.</p>
-                      </div>
-                    ) : (
-                      <div className="space-y-1.5">
-                        <FormControl>
-                          <Select disabled={isReadOnly || submitting} {...field}>
-                            <option value="none">No automatic assignment</option>
-                          </Select>
-                        </FormControl>
-                        <p className="text-xs text-ink-muted">Team and member pickers arrive in a later update.</p>
-                      </div>
-                    )}
+                    <FormControl>
+                      <Select
+                        disabled={isReadOnly || submitting}
+                        {...field}
+                        onChange={(e) => {
+                          field.onChange(e);
+                          form.clearErrors(["autoAssignTeamId", "autoAssignUserId"]);
+                          if (!editingSource) {
+                            setIdempotencyKey(crypto.randomUUID());
+                          }
+                        }}
+                      >
+                        <option value="none">No automatic assignment</option>
+                        <option value="round_robin">Share between a team</option>
+                        <option value="fixed_user">Always the same person</option>
+                      </Select>
+                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
+
+              {watchedAutoAssignMode === "round_robin" ? (
+                <FormField
+                  control={form.control}
+                  name="autoAssignTeamId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Team</FormLabel>
+                      <FormControl>
+                        <Select
+                          disabled={isReadOnly || submitting}
+                          {...field}
+                          onChange={(e) => {
+                            field.onChange(e);
+                            if (!editingSource) {
+                              setIdempotencyKey(crypto.randomUUID());
+                            }
+                          }}
+                        >
+                          <option value="">Select a team…</option>
+                          {teams.map((team) => (
+                            <option key={team.id} value={team.id}>
+                              {team.name}
+                            </option>
+                          ))}
+                        </Select>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              ) : null}
+
+              {watchedAutoAssignMode === "fixed_user" ? (
+                <FormField
+                  control={form.control}
+                  name="autoAssignUserId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Assignee</FormLabel>
+                      <FormControl>
+                        <Select
+                          disabled={isReadOnly || submitting}
+                          {...field}
+                          onChange={(e) => {
+                            field.onChange(e);
+                            if (!editingSource) {
+                              setIdempotencyKey(crypto.randomUUID());
+                            }
+                          }}
+                        >
+                          <option value="">Select a member…</option>
+                          {activeMembers.map((member) => (
+                            <option key={member.membershipId} value={member.membershipId}>
+                              {member.displayName?.trim() || member.name} ({member.role})
+                            </option>
+                          ))}
+                        </Select>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              ) : null}
 
               <div className="flex justify-end gap-2 pt-2">
                 <Button type="button" variant="outline" className="min-h-11" onClick={() => setSheetOpen(false)}>
