@@ -483,6 +483,121 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/mfa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enter the two-step login code after the password
+         * @description For a session that got `mfaRequired: true` from login. Send `code` (6 digits from the authenticator app) or `recoveryCode` (single use; the reply says how many are left). On success the session is fully signed in. Sets a new session cookie: the old token stops working at once. 422 "That code didn't work…" (fields.code) for every wrong, reused or unknown code; it counts toward the account lock (429 ACCOUNT_LOCKED, 429 RATE_LIMITED as at login). The 5th wrong code on one session ends it → 401 UNAUTHENTICATED: send the person to sign in again. A session that already passed → 409. Needs X-C72-Client: 1.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SecondFactorRequest"];
+                };
+            };
+            responses: {
+                /** @description Signed in */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecoveryCodesLeft"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Conflict or duplicate */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Payload too large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Validation failed */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -921,6 +1036,882 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * Change your name
+         * @description Only the name. A phone number belongs to each business, not here. Needs X-C72-Client: 1.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MePatch"];
+                };
+            };
+            responses: {
+                /** @description The signed-in user */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MeResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Payload too large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Validation failed */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/me/mfa/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn off two-step login
+         * @description Step-up: without a proof in the last 5 minutes → 401 MFA_REQUIRED with fields[0].path "stepUp"; show the step-up dialog, call POST /api/v1/me/step-up, then retry. A business you are an active member of requires two-step login → 409 "<Business> requires two-step login." Already off → 409. Emails the person. Needs X-C72-Client: 1.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Off */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Conflict or duplicate */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mfa/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish turning on two-step login
+         * @description A code from the app proves it was set up. Turns two-step login on, returns 10 recovery codes (only here), signs out every other device and emails the person. Sets a new session cookie: the old token stops working at once. Wrong code → 422 (fields.code). Already on, or no setup waiting → 409. Needs X-C72-Client: 1.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MfaEnableRequest"];
+                };
+            };
+            responses: {
+                /** @description On; save the recovery codes now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecoveryCodes"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Conflict or duplicate */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Payload too large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Validation failed */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mfa/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get a new set of recovery codes
+         * @description Step-up: without a proof in the last 5 minutes → 401 MFA_REQUIRED with fields[0].path "stepUp"; show the step-up dialog, call POST /api/v1/me/step-up, then retry. 10 new codes, shown only here; the old ones stop working. MFA off → 409. Needs X-C72-Client: 1.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description New codes; save them now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecoveryCodes"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Conflict or duplicate */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mfa/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start turning on two-step login
+         * @description Needs the current password (wrong → 422 fields.password, counted as at login). Returns a new secret, shown only here: as an otpauth:// URI for a QR code and as text. Nothing changes for sign-in until /me/mfa/enable. Calling again replaces the waiting secret. Already on → 409. Needs X-C72-Client: 1.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MfaSetupRequest"];
+                };
+            };
+            responses: {
+                /** @description Scan or type this into the authenticator app */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MfaSetupResponse"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Conflict or duplicate */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Payload too large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Validation failed */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change your password
+         * @description Wrong currentPassword → 422 (fields.currentPassword) and counts toward the sign-in limits (429 as at login). A newPassword breaking the rules → 422 (fields.newPassword). On success every other device is signed out, an email tells the person, and this browser stays signed in. Sets a new session cookie: the old token stops working at once. Needs X-C72-Client: 1.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PasswordChangeRequest"];
+                };
+            };
+            responses: {
+                /** @description Password changed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Payload too large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Validation failed */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where you are signed in
+         * @description Live sessions only, most recently used first. `current` marks this browser.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Sessions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SessionList"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sessions/sign-out-others": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign out every other device
+         * @description This browser stays signed in. Needs X-C72-Client: 1.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SignedOut"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Sign out one device
+         * @description Your own live sessions only; another person's id, or one already ended → 404. Ending this browser's own session also clears the cookie, like logout. Needs X-C72-Client: 1.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Signed out */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/step-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm it's you before a sensitive action
+         * @description Covers step-up routes for 5 minutes. Users with two-step login send `code` or `recoveryCode` (single use); users without it send `password`. The wrong kind for the user → 422. Wrong password → 422 (fields.password), counted as at login. 422 "That code didn't work…" (fields.code) for every wrong, reused or unknown code; it counts toward the account lock (429 ACCOUNT_LOCKED, 429 RATE_LIMITED as at login). The 5th wrong code on one session ends it → 401 UNAUTHENTICATED: send the person to sign in again. Sets a new session cookie: the old token stops working at once. Needs X-C72-Client: 1.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StepUpRequest"];
+                };
+            };
+            responses: {
+                /** @description Confirmed for 5 minutes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecoveryCodesLeft"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Payload too large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Validation failed */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -933,7 +1924,7 @@ export interface paths {
         };
         /**
          * Business profile and settings
-         * @description Any active member. Not a member, or the business is closed → 404 NOT_FOUND. Suspended → 403 TENANT_SUSPENDED. Read-only → writes give 403 TENANT_READ_ONLY.
+         * @description Any active member. Not a member, or the business is closed → 404 NOT_FOUND. Suspended → 403 TENANT_SUSPENDED. Read-only → writes give 403 TENANT_READ_ONLY. The business requires two-step login and the caller has none → 403 MFA_SETUP_REQUIRED.
          */
         get: {
             parameters: {
@@ -1000,7 +1991,7 @@ export interface paths {
         head?: never;
         /**
          * Change the business profile and settings
-         * @description Needs settings.manage (owner). Send only the fields to change; `settings` keys merge into the stored ones. Status cannot be changed here. Audited as tenant.updated (field names only). Not a member, or the business is closed → 404 NOT_FOUND. Suspended → 403 TENANT_SUSPENDED. Read-only → writes give 403 TENANT_READ_ONLY.
+         * @description Needs settings.manage (owner). Send only the fields to change; `settings` keys merge into the stored ones. Turning settings.mfaRequired on while you don't have two-step login yourself → 422 (fields settings.mfaRequired), so you can't lock yourself out. Status cannot be changed here. Audited as tenant.updated (field names only). Not a member, or the business is closed → 404 NOT_FOUND. Suspended → 403 TENANT_SUSPENDED. Read-only → writes give 403 TENANT_READ_ONLY. The business requires two-step login and the caller has none → 403 MFA_SETUP_REQUIRED.
          */
         patch: {
             parameters: {
@@ -2179,7 +3170,7 @@ export interface paths {
         head?: never;
         /**
          * Change a member's role or teams
-         * @description Needs user.change_role. roleKey: manager or salesperson (owner can't be given here → 422). Changing your own role → 403. Demoting the last active owner → 409 CONFLICT. teamIds replaces the member's teams (teams of this business, active members only → else 422); manager flags on teams they stay in are kept.
+         * @description Needs user.change_role. roleKey: manager or salesperson (owner can't be given here → 422). Changing your own role → 403. Demoting the last active owner → 409 CONFLICT. teamIds replaces the member's teams (teams of this business, active members only → else 422); manager flags on teams they stay in are kept. Step-up (D-029): without a proof in the last 5 minutes → 401 MFA_REQUIRED with fields[0].path "stepUp"; call POST /api/v1/me/step-up and retry.
          */
         patch: {
             parameters: {
@@ -2275,7 +3266,7 @@ export interface paths {
         put?: never;
         /**
          * Deactivate a member
-         * @description Needs user.deactivate. Yourself → 403. Already deactivated, the last active owner, or a member who still has open leads or follow-ups ("Hand over their leads first.") → 409. Removes them from every team and switches fixed-user lead sources that pointed at them to none. Their next request to this business gets 404; other businesses they belong to are not affected. handoverUserId is not used yet (send null).
+         * @description Needs user.deactivate. Yourself → 403. Already deactivated, the last active owner, or a member who still has open leads or follow-ups ("Hand over their leads first.") → 409. Removes them from every team and switches fixed-user lead sources that pointed at them to none. Their next request to this business gets 404; other businesses they belong to are not affected. handoverUserId is not used yet (send null). Step-up (D-029): without a proof in the last 5 minutes → 401 MFA_REQUIRED with fields[0].path "stepUp"; call POST /api/v1/me/step-up and retry.
          */
         post: {
             parameters: {
@@ -3065,7 +4056,7 @@ export interface components {
                  * @example VALIDATION_FAILED
                  * @enum {string}
                  */
-                code: "INVALID_REQUEST" | "UNAUTHENTICATED" | "MFA_REQUIRED" | "FORBIDDEN" | "TENANT_SUSPENDED" | "TENANT_READ_ONLY" | "PASSWORD_CHANGE_REQUIRED" | "NOT_FOUND" | "DUPLICATE_LEAD" | "CONFLICT" | "VERSION_CONFLICT" | "PAYLOAD_TOO_LARGE" | "VALIDATION_FAILED" | "PLAN_LIMIT_REACHED" | "RATE_LIMITED" | "ACCOUNT_LOCKED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE";
+                code: "INVALID_REQUEST" | "UNAUTHENTICATED" | "MFA_REQUIRED" | "MFA_SETUP_REQUIRED" | "FORBIDDEN" | "TENANT_SUSPENDED" | "TENANT_READ_ONLY" | "PASSWORD_CHANGE_REQUIRED" | "NOT_FOUND" | "DUPLICATE_LEAD" | "CONFLICT" | "VERSION_CONFLICT" | "PAYLOAD_TOO_LARGE" | "VALIDATION_FAILED" | "PLAN_LIMIT_REACHED" | "RATE_LIMITED" | "ACCOUNT_LOCKED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE";
                 fields?: components["schemas"]["ErrorField"][];
                 /** @example Please fix 1 thing below. */
                 message: string;
@@ -3274,6 +4265,9 @@ export interface components {
              */
             timezone: string;
         };
+        MePatch: {
+            name: string;
+        };
         MeResponse: {
             /** @description Active memberships in businesses that are not closed, sorted by business name. Empty when the user belongs to no business. */
             memberships: components["schemas"]["MeMembership"][];
@@ -3332,6 +4326,27 @@ export interface components {
             /** @description The member's teams after this call. Manager flags on teams they stay in are kept. */
             teamIds?: string[];
         };
+        MfaEnableRequest: {
+            /** @example 123456 */
+            code: string;
+        };
+        MfaSetupRequest: {
+            password: string;
+        };
+        MfaSetupResponse: {
+            /** @description Show as a QR code. Holds the secret: shown once, never stored. */
+            otpauthUri: string;
+            /**
+             * @description Base32 key for typing in by hand.
+             * @example JBSWY3DPEHPK3PXP
+             */
+            secret: string;
+        };
+        PasswordChangeRequest: {
+            currentPassword: string;
+            /** @example a long passphrase you like */
+            newPassword: string;
+        };
         ReadyResponse: {
             checks: {
                 /** @enum {string} */
@@ -3341,6 +4356,19 @@ export interface components {
             };
             /** @enum {string} */
             status: "ready";
+        };
+        RecoveryCodes: {
+            /**
+             * @description 10 single-use codes. Shown only in this response: ask the person to save them now.
+             * @example [
+             *       "k7m2p-x9q4a"
+             *     ]
+             */
+            recoveryCodes: string[];
+        };
+        RecoveryCodesLeft: {
+            /** @description Recovery codes still unused after this one; null when an authenticator code was used. */
+            recoveryCodesLeft: number | null;
         };
         RegisterRequest: {
             businessName: string;
@@ -3374,6 +4402,58 @@ export interface components {
         };
         RoleList: {
             items: components["schemas"]["Role"][];
+        };
+        /** @description Either `code` or `recoveryCode`, not both. */
+        SecondFactorRequest: {
+            /** @example 123456 */
+            code: string;
+        } | {
+            /**
+             * @description Case, spaces and the hyphen don't matter.
+             * @example k7m2p-x9q4a
+             */
+            recoveryCode: string;
+        };
+        Session: {
+            /** Format: date-time */
+            createdAt: string;
+            /** @description This browser. */
+            current: boolean;
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description Only the network, never the full address.
+             * @example 203.0.113.x
+             */
+            ip: string | null;
+            /**
+             * Format: date-time
+             * @description Updated at most every 5 minutes.
+             */
+            lastSeenAt: string;
+            userAgent: string | null;
+        };
+        SessionList: {
+            items: components["schemas"]["Session"][];
+            /** @description Always null: one page. */
+            nextCursor: null;
+        };
+        SignedOut: {
+            /** @description How many other sessions were ended. */
+            signedOut: number;
+        };
+        /** @description Users with two-step login send `code` or `recoveryCode`; users without it send `password`. */
+        StepUpRequest: {
+            /** @example 123456 */
+            code: string;
+        } | {
+            /**
+             * @description Case, spaces and the hyphen don't matter.
+             * @example k7m2p-x9q4a
+             */
+            recoveryCode: string;
+        } | {
+            password: string;
         };
         Team: {
             /** Format: uuid */

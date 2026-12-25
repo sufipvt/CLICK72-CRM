@@ -3,6 +3,7 @@ import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import { db } from "../lib/db";
 import { AppError } from "../lib/errors";
+import { mfaRequiredIn } from "../modules/tenant/tenant.service";
 import type { AppVariables, TenantAccess } from "./request-id";
 import { authOf } from "./session";
 
@@ -19,7 +20,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  */
 export function requireTenant() {
   return createMiddleware<{ Variables: AppVariables }>(async (c, next) => {
-    const { userId } = authOf(c);
+    const { userId, mfaEnabled } = authOf(c);
     const parsed = uuid.safeParse(c.req.param("tenantId"));
     if (!parsed.success) throw AppError.notFound();
     const tenantId = parsed.data;
@@ -32,7 +33,7 @@ export function requireTenant() {
       if (membership?.status !== "active") return null;
       const tenant = await tx.tenant.findUnique({
         where: { id: tenantId },
-        select: { status: true, timezone: true, defaultCountry: true },
+        select: { status: true, timezone: true, defaultCountry: true, settings: true },
       });
       const role = await tx.role.findUnique({
         where: { id: membership.roleId },
@@ -50,6 +51,7 @@ export function requireTenant() {
     if (tenant.status === "read_only" && !SAFE_METHODS.has(c.req.method)) {
       throw AppError.tenantReadOnly("This business account is read-only, so changes can't be saved right now.");
     }
+    if (!mfaEnabled && mfaRequiredIn(tenant.settings)) throw AppError.mfaSetupRequired();
 
     c.set("tenant", {
       tenantId,

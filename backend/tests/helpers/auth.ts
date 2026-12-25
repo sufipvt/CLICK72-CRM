@@ -2,7 +2,9 @@ import type { Client } from "pg";
 import { runSeed } from "../../scripts/seed";
 import { app } from "../../src/app";
 import { getSessionCookieName } from "../../src/lib/cookies";
+import { hashSessionToken } from "../../src/lib/hash";
 import { redis } from "../../src/lib/redis";
+import { timeStep, totpAt } from "../../src/lib/totp";
 import { ACCOUNT_KEY_PREFIX } from "../../src/modules/auth/account-limits";
 import { LOGIN_KEY_PREFIX } from "../../src/modules/auth/login-limits";
 import { INVITE_LIMIT_KEY_PREFIX } from "../../src/modules/invitations/invitations.service";
@@ -89,6 +91,21 @@ export async function signedIn(email: string, opts: Omit<CallOptions, "body"> = 
   const { res, token } = await login(email, SEED_PASSWORD, opts);
   if (res.status !== 200 || !token) throw new Error(`Login for test failed with ${res.status}`);
   return token;
+}
+
+/**
+ * Marks a session as stepped up just now, straight in the database (D-029). The big suites use this instead of
+ * POST /me/step-up, so they never depend on finishing inside the 5-minute window.
+ */
+export async function markSteppedUp(admin: Client, token: string, at = "now()"): Promise<void> {
+  await admin.query(`UPDATE sessions SET step_up_at = ${at} WHERE token_hash = $1`, [
+    Buffer.from(hashSessionToken(token)),
+  ]);
+}
+
+/** The current TOTP code for a secret, `offset` steps away from now. */
+export function totpNow(secret: string, offset = 0): string {
+  return totpAt(secret, timeStep(new Date()) + offset);
 }
 
 export async function userId(admin: Client, email: string): Promise<string> {

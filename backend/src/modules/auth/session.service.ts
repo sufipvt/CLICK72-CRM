@@ -11,7 +11,15 @@ export const SESSION_IDLE_MS = env.SESSION_IDLE_HOURS * 3_600_000;
 export const SESSION_TOUCH_INTERVAL_MS = 5 * 60_000;
 const USER_AGENT_MAX = 512;
 
-export type RevokeReason = "logout" | "replaced_by_login" | "password_reset";
+export type RevokeReason =
+  | "logout"
+  | "replaced_by_login"
+  | "password_reset"
+  // Step 1.5 (D-029).
+  | "password_changed"
+  | "mfa_enabled"
+  | "mfa_failures"
+  | "signed_out";
 
 export interface RequestMeta {
   /** A valid IP address, or null when the socket address is unknown (inet column). */
@@ -62,6 +70,8 @@ export interface LiveSession {
   sessionId: string;
   userId: string;
   mfaPending: boolean;
+  mfaEnabled: boolean;
+  stepUpAt: Date | null;
 }
 
 /**
@@ -93,6 +103,8 @@ export async function findLiveSession(rawToken: string, now = new Date()): Promi
       sessionId: session.id,
       userId: session.userId,
       mfaPending: session.user.mfaEnabledAt !== null && session.mfaVerifiedAt === null,
+      mfaEnabled: session.user.mfaEnabledAt !== null,
+      stepUpAt: session.stepUpAt,
     };
   });
 }
@@ -113,6 +125,50 @@ export async function revokeSessionByToken(tx: TxClient, rawToken: string, reaso
     data: { revokedAt: now, revokeReason: reason },
   });
   return count > 0;
+}
+
+/**
+ * docs/04 §2.2: a new token on the same session row (MFA passed, step-up, password change, MFA turned on).
+ * The id stays, so the sessions list still knows which one is current; the old token stops working at once.
+ * `data` is written in the same update (e.g. mfaVerifiedAt, stepUpAt). Returns the raw token for the cookie.
+ */
+export async function rotateSessionToken(
+  tx: TxClient,
+  sessionId: string,
+  data: { mfaVerifiedAt?: Date; stepUpAt?: Date; mfaFailedCount?: number } = {},
+): Promise<string> {
+  const rawToken = randomTokenBase64Url(32);
+  await tx.session.update({ where: { id: sessionId }, data: { ...data, tokenHash: hashSessionToken(rawToken) } });
+  return rawToken;
+}
+
+/** Revokes every open session of a user except one (or all, with null). Returns how many. */
+export async function revokeOtherSessions(
+  tx: TxClient,
+  userId: string,
+  keepSessionId: string | null,
+  reason: RevokeReason,
+  now: Date,
+): Promise<number> {
+  const { count } = await tx.session.updateMany({
+    where: { userId, revokedAt: null, ...(keepSessionId ? { id: { not: keepSessionId } } : {}) },
+    data: { revokedAt: now, revokeReason: reason },
+  });
+  return count;
+}
+
+/** "203.0.113.x" or "2001:db8:85a3::x": enough to recognise a network, not a person's address. */
+export function coarseIp(ip: string | null): string | null {
+  if (!ip) return null;
+  if (isIP(ip) === 4) return `${ip.split(".").slice(0, 3).join(".")}.x`;
+  if (isIP(ip) === 6) {
+    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+    if (mapped?.[1]) return coarseIp(mapped[1]);
+    // Only the groups written before "::" are real leading groups.
+    const head = (ip.split("::")[0] ?? "").split(":").filter(Boolean).slice(0, 3);
+    return head.length > 0 ? `${head.join(":")}::x` : null;
+  }
+  return null;
 }
 
 function minDate(a: Date, b: Date): Date {

@@ -25,6 +25,13 @@ interface SeedBusiness {
   invites?: { n: number; email: string; role: SystemRoleKey }[];
 }
 
+/**
+ * The seed MFA user's TOTP secret. Fixed and public on purpose: this file only runs on a local or test database
+ * (seed-guard). Add it to an authenticator app by hand, or use the printed otpauth URI.
+ */
+export const SEED_MFA_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+export const SEED_MFA_EMAIL = "mfa@demo.click72.test";
+
 const BUSINESSES: SeedBusiness[] = [
   {
     block: "8001",
@@ -35,6 +42,8 @@ const BUSINESSES: SeedBusiness[] = [
       { n: 2, email: "manager@demo.click72.test", name: "Demo Manager", role: "manager" },
       { n: 3, email: "sales1@demo.click72.test", name: "Demo Salesperson One", role: "salesperson" },
       { n: 4, email: "sales2@demo.click72.test", name: "Demo Salesperson Two", role: "salesperson" },
+      // Step 1.5: two-step login is on (SEED_MFA_SECRET), so the code screen can be tried locally.
+      { n: 5, email: SEED_MFA_EMAIL, name: "Demo MFA User", role: "salesperson" },
     ],
     team: { name: "Sales Team", managerN: 2, memberNs: [3, 4] },
     invites: [{ n: 1, email: "sales3@demo.click72.test", role: "salesperson" }],
@@ -69,6 +78,7 @@ export async function runSeed({ password }: { password: string }): Promise<strin
   const { hashPassword } = await import("../src/lib/password");
   const { createBusinessWithDefaults } = await import("../src/modules/tenant/create-business");
   const { hashSessionToken, randomTokenBase64Url } = await import("../src/lib/hash");
+  const { encryptSecret } = await import("../src/lib/crypto");
 
   const passwordHash = await hashPassword(password);
   const now = new Date();
@@ -103,6 +113,11 @@ export async function runSeed({ password }: { password: string }): Promise<strin
         now,
         idFor: (kind, n) => seedId(block, kind, n),
         skipDuplicates: true,
+      });
+      // Only while MFA is still off, so a second run changes nothing.
+      await tx.user.updateMany({
+        where: { email: SEED_MFA_EMAIL, mfaEnabledAt: null },
+        data: { mfaSecret: encryptSecret(SEED_MFA_SECRET), mfaEnabledAt: now },
       });
       if (team) {
         const teamId = seedId(block, "team");
@@ -155,6 +170,10 @@ async function main(): Promise<number> {
     const emails = await runSeed({ password });
     console.log(`Demo data is ready. Logins (password: SEED_USER_PASSWORD from when each user was first created):`);
     for (const email of emails) console.log(`  ${email}`);
+    const { otpauthUri } = await import("../src/lib/totp");
+    console.log(`\n${SEED_MFA_EMAIL} has two-step login on. Add this key to an authenticator app: ${SEED_MFA_SECRET}`);
+    console.log(`  (or as a QR code: ${otpauthUri(SEED_MFA_EMAIL, SEED_MFA_SECRET)})`);
+    console.log("  It has no recovery codes; sign in with a code, then make some under account settings.");
     return 0;
   } catch (err) {
     console.error(`db:seed failed: ${err instanceof Error ? err.message : String(err)}`);

@@ -22,11 +22,15 @@ export type AuthEmailJob =
   | { kind: "password_changed"; tokenId: string }
   | { kind: "signup_exists"; userId: string; noticeId: string }
   /** Step 1.4 (D-028). tenantId lets the worker read the invitation through RLS (db.asWorker). */
-  | { kind: "invite"; tenantId: string; invitationId: string; token: string };
+  | { kind: "invite"; tenantId: string; invitationId: string; token: string }
+  /** Step 1.5 (D-029): a security notice to the account's own address. Nothing secret in the job. */
+  | { kind: "notice"; userId: string; noticeId: string; template: NoticeTemplate };
+
+export type NoticeTemplate = "mfa_enabled" | "mfa_disabled" | "password_changed";
 
 /** Deterministic, no ":" (BullMQ refuses it in custom ids). */
 export function authEmailJobId(job: AuthEmailJob): string {
-  if (job.kind === "signup_exists") return `auth-${job.noticeId}`;
+  if (job.kind === "signup_exists" || job.kind === "notice") return `auth-${job.noticeId}`;
   if (job.kind === "invite") return `invite-${job.invitationId}`;
   if (job.kind === "password_changed") return `auth-${job.tokenId}-changed`;
   return `auth-${job.tokenId}`;

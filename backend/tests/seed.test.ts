@@ -61,9 +61,9 @@ describe("db:seed", () => {
     const first = await rowCounts();
     expect(first).toEqual({
       tenants: 2,
-      users: 6,
+      users: 7,
       roles: 3,
-      tenant_users: 6,
+      tenant_users: 7,
       teams: 1,
       team_members: 3,
       lead_sources: DEFAULT_LEAD_SOURCES.length * 2,
@@ -87,8 +87,8 @@ describe("db:seed", () => {
         include: { role: true, teamMembers: true },
         orderBy: { id: "asc" },
       });
-      expect(members.map((m) => m.role.key)).toEqual(["owner", "manager", "salesperson", "salesperson"]);
-      expect(members.map((m) => m.teamMembers.map((t) => t.isManager))).toEqual([[], [true], [false], [false]]);
+      expect(members.map((m) => m.role.key)).toEqual(["owner", "manager", "salesperson", "salesperson", "salesperson"]);
+      expect(members.map((m) => m.teamMembers.map((t) => t.isManager))).toEqual([[], [true], [false], [false], []]);
 
       const reasons = await tx.lostReason.findMany({ orderBy: { sortOrder: "asc" } });
       expect(reasons.map((r) => r.label)).toEqual(DEFAULT_LOST_REASONS.map((r) => r.label));

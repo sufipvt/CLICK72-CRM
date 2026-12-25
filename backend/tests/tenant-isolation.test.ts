@@ -3,6 +3,7 @@ import { SYSTEM_ROLE_PERMISSIONS, type SystemRoleKey } from "@click72/shared";
 import type { Client } from "pg";
 import { SEED_TENANT_IDS, seedId } from "../scripts/seed";
 import { app } from "../src/app";
+import { STEP_UP_SUFFIX } from "../src/middleware/access";
 import {
   type ApiError,
   callJson,
@@ -10,6 +11,7 @@ import {
   DEMO_OWNER,
   DEMO_SALES,
   freshSeed,
+  markSteppedUp,
   SECOND_OWNER,
   signedIn,
 } from "./helpers/auth";
@@ -114,6 +116,9 @@ beforeAll(async () => {
   cookies.manager = await signedIn(DEMO_MANAGER);
   cookies.salesperson = await signedIn(DEMO_SALES);
   cookies.secondOwner = await signedIn(SECOND_OWNER);
+  // Step-up routes (D-029) are stepped up in the database, not via /me/step-up, so the 5-minute window never
+  // decides this suite. Without it the record checks behind step-up would never run.
+  for (const cookie of Object.values(cookies)) await markSteppedUp(admin, cookie as string, "now() + interval '1 day'");
 
   // Anything that would show Demo Business data leaked into a response.
   const { rows } = await admin.query<{ id: string }>(
@@ -180,8 +185,8 @@ describe("permission matrix: SYSTEM_ROLE_PERMISSIONS against every marked route"
   test("a role without the key gets 403; a role with it (or any member on member routes) gets through", async () => {
     const wrong: string[] = [];
     for (const route of routes) {
-      const key =
-        typeof route.access === "string" && route.access.startsWith("permission:") ? route.access.slice(11) : null;
+      const marker = typeof route.access === "string" ? route.access.replace(STEP_UP_SUFFIX, "") : "";
+      const key = marker.startsWith("permission:") ? marker.slice(11) : null;
       for (const role of roles) {
         const allowed = key === null || (SYSTEM_ROLE_PERMISSIONS[role] as readonly string[]).includes(key);
         const res = await send(route, await urlFor(route, demoId, demoId), cookies[role] as string);

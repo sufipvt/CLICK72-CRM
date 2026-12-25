@@ -234,6 +234,7 @@
                   "INVALID_REQUEST",
                   "UNAUTHENTICATED",
                   "MFA_REQUIRED",
+                  "MFA_SETUP_REQUIRED",
                   "FORBIDDEN",
                   "TENANT_SUSPENDED",
                   "TENANT_READ_ONLY",
@@ -898,6 +899,20 @@
         ],
         "type": "object"
       },
+      "MePatch": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "MeResponse": {
         "properties": {
           "memberships": {
@@ -1095,6 +1110,73 @@
         },
         "type": "object"
       },
+      "MfaEnableRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "example": "123456",
+            "pattern": "^\\d{6}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "MfaSetupRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "type": "object"
+      },
+      "MfaSetupResponse": {
+        "properties": {
+          "otpauthUri": {
+            "description": "Show as a QR code. Holds the secret: shown once, never stored.",
+            "type": "string"
+          },
+          "secret": {
+            "description": "Base32 key for typing in by hand.",
+            "example": "JBSWY3DPEHPK3PXP",
+            "type": "string"
+          }
+        },
+        "required": [
+          "otpauthUri",
+          "secret"
+        ],
+        "type": "object"
+      },
+      "PasswordChangeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "currentPassword": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "newPassword": {
+            "example": "a long passphrase you like",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ],
+        "type": "object"
+      },
       "ReadyResponse": {
         "properties": {
           "checks": {
@@ -1128,6 +1210,39 @@
         "required": [
           "status",
           "checks"
+        ],
+        "type": "object"
+      },
+      "RecoveryCodes": {
+        "properties": {
+          "recoveryCodes": {
+            "description": "10 single-use codes. Shown only in this response: ask the person to save them now.",
+            "example": [
+              "k7m2p-x9q4a"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "recoveryCodes"
+        ],
+        "type": "object"
+      },
+      "RecoveryCodesLeft": {
+        "properties": {
+          "recoveryCodesLeft": {
+            "description": "Recovery codes still unused after this one; null when an authenticator code was used.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "recoveryCodesLeft"
         ],
         "type": "object"
       },
@@ -1269,6 +1384,165 @@
         ],
         "type": "object"
       },
+      "SecondFactorRequest": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "example": "123456",
+                "pattern": "^\\d{6}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "recoveryCode": {
+                "description": "Case, spaces and the hyphen don't matter.",
+                "example": "k7m2p-x9q4a",
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "recoveryCode"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "Either `code` or `recoveryCode`, not both."
+      },
+      "Session": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "current": {
+            "description": "This browser.",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "ip": {
+            "description": "Only the network, never the full address.",
+            "example": "203.0.113.x",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastSeenAt": {
+            "description": "Updated at most every 5 minutes.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "userAgent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "lastSeenAt",
+          "userAgent",
+          "ip",
+          "current"
+        ],
+        "type": "object"
+      },
+      "SessionList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Session"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "description": "Always null: one page.",
+            "type": "null"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "SignedOut": {
+        "properties": {
+          "signedOut": {
+            "description": "How many other sessions were ended.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "signedOut"
+        ],
+        "type": "object"
+      },
+      "StepUpRequest": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "example": "123456",
+                "pattern": "^\\d{6}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "recoveryCode": {
+                "description": "Case, spaces and the hyphen don't matter.",
+                "example": "k7m2p-x9q4a",
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "recoveryCode"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "password": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "password"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "Users with two-step login send `code` or `recoveryCode`; users without it send `password`."
+      },
       "Team": {
         "properties": {
           "id": {
@@ -1387,9 +1661,9 @@
     }
   },
   "info": {
-    "description": "Click 72 CRM backend API.\n\nEvery operation carries `x-c72-access`: who may call it. public · session · session-or-mfa-pending ·\nmember (any active member of the business in {tenantId}) · permission:<key> (a member whose role has <key>).\n\nChangelog:\n- 0.5.0 (step 1.4): GET …/members, GET/PATCH …/members/{id}, POST …/members/{id}/deactivate · /reactivate; GET/POST …/invitations, POST …/invitations/{id}/resend · /revoke; GET/POST …/teams, PATCH …/teams/{id}, PUT …/teams/{id}/members; GET …/roles; POST /api/v1/auth/invitations/lookup · /accept.\n- 0.4.0 (step 1.3): POST /api/v1/auth/register, /auth/verify-email, /auth/resend-verification, /auth/forgot-password, /auth/reset-password. Register, resend and forgot always answer 202 with the same body.\n- 0.3.0 (step 1.2): business access checks on /api/v1/t/{tenantId}/…; GET/PATCH /api/v1/t/{tenantId}; GET/POST /api/v1/t/{tenantId}/lost-reasons, PATCH …/lost-reasons/{id}; GET/POST …/lead-sources, PATCH …/lead-sources/{id}.\n- 0.2.0 (step 1.1): POST /api/v1/auth/login, POST /api/v1/auth/logout, GET /api/v1/me.\n- 0.1.0 (Phase 0): health/readiness probes and the error envelope.",
+    "description": "Click 72 CRM backend API.\n\nEvery operation carries `x-c72-access`: who may call it. public · session · session-or-mfa-pending ·\nmember (any active member of the business in {tenantId}) · permission:<key> (a member whose role has <key>).\nA `+step-up` suffix means the session must also have proved itself via POST /api/v1/me/step-up in the last\n5 minutes; otherwise 401 MFA_REQUIRED with fields[0].path = \"stepUp\".\n\nChangelog:\n- 0.6.0 (step 1.5): POST /api/v1/auth/mfa; PATCH /api/v1/me; POST /me/password, /me/step-up, /me/mfa/setup, /me/mfa/enable, /me/mfa/disable, /me/mfa/recovery-codes; GET /me/sessions, DELETE /me/sessions/{id}, POST /me/sessions/sign-out-others. Step-up on PATCH …/members/{id} and POST …/members/{id}/deactivate. New error code MFA_SETUP_REQUIRED (403) on business routes when the business requires two-step login.\n- 0.5.0 (step 1.4): GET …/members, GET/PATCH …/members/{id}, POST …/members/{id}/deactivate · /reactivate; GET/POST …/invitations, POST …/invitations/{id}/resend · /revoke; GET/POST …/teams, PATCH …/teams/{id}, PUT …/teams/{id}/members; GET …/roles; POST /api/v1/auth/invitations/lookup · /accept.\n- 0.4.0 (step 1.3): POST /api/v1/auth/register, /auth/verify-email, /auth/resend-verification, /auth/forgot-password, /auth/reset-password. Register, resend and forgot always answer 202 with the same body.\n- 0.3.0 (step 1.2): business access checks on /api/v1/t/{tenantId}/…; GET/PATCH /api/v1/t/{tenantId}; GET/POST /api/v1/t/{tenantId}/lost-reasons, PATCH …/lost-reasons/{id}; GET/POST …/lead-sources, PATCH …/lead-sources/{id}.\n- 0.2.0 (step 1.1): POST /api/v1/auth/login, POST /api/v1/auth/logout, GET /api/v1/me.\n- 0.1.0 (Phase 0): health/readiness probes and the error envelope.",
     "title": "Click 72 CRM API",
-    "version": "0.5.0"
+    "version": "0.6.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1836,6 +2110,118 @@
         "x-c72-access": "session-or-mfa-pending"
       }
     },
+    "/api/v1/auth/mfa": {
+      "post": {
+        "description": "For a session that got `mfaRequired: true` from login. Send `code` (6 digits from the authenticator app) or `recoveryCode` (single use; the reply says how many are left). On success the session is fully signed in. Sets a new session cookie: the old token stops working at once. 422 \"That code didn't work…\" (fields.code) for every wrong, reused or unknown code; it counts toward the account lock (429 ACCOUNT_LOCKED, 429 RATE_LIMITED as at login). The 5th wrong code on one session ends it → 401 UNAUTHENTICATED: send the person to sign in again. A session that already passed → 409. Needs X-C72-Client: 1.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondFactorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesLeft"
+                }
+              }
+            },
+            "description": "Signed in"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict or duplicate"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Payload too large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Enter the two-step login code after the password",
+        "tags": [
+          "Auth"
+        ],
+        "x-c72-access": "session-or-mfa-pending"
+      }
+    },
     "/api/v1/auth/register": {
       "post": {
         "description": "Public: this is how a business starts. Creates the user (email not verified), the business (status trial, default lead sources and lost reasons) and the owner membership, then emails a verification link (24 h, single use). If the email already has an account nothing is created and that person is emailed instead. The reply is the same, and takes the same time (at least 600 ms), whether or not the email has an account, so it can't be used to find out who is registered. Does not sign in: call /auth/login next (an unverified email may sign in). Password rules (422 with fields.password): 10–128 characters, not a common password, not containing the part of the email before @. Limits: 5 per IP per hour, 3 per email per hour → 429 RATE_LIMITED with Retry-After. Needs X-C72-Client: 1.",
@@ -2230,11 +2616,809 @@
           "Me"
         ],
         "x-c72-access": "session"
+      },
+      "patch": {
+        "description": "Only the name. A phone number belongs to each business, not here. Needs X-C72-Client: 1.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            },
+            "description": "The signed-in user"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Payload too large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Change your name",
+        "tags": [
+          "Me"
+        ],
+        "x-c72-access": "session"
+      }
+    },
+    "/api/v1/me/mfa/disable": {
+      "post": {
+        "description": "Step-up: without a proof in the last 5 minutes → 401 MFA_REQUIRED with fields[0].path \"stepUp\"; show the step-up dialog, call POST /api/v1/me/step-up, then retry. A business you are an active member of requires two-step login → 409 \"<Business> requires two-step login.\" Already off → 409. Emails the person. Needs X-C72-Client: 1.",
+        "responses": {
+          "204": {
+            "description": "Off"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict or duplicate"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Turn off two-step login",
+        "tags": [
+          "Me"
+        ],
+        "x-c72-access": "session+step-up"
+      }
+    },
+    "/api/v1/me/mfa/enable": {
+      "post": {
+        "description": "A code from the app proves it was set up. Turns two-step login on, returns 10 recovery codes (only here), signs out every other device and emails the person. Sets a new session cookie: the old token stops working at once. Wrong code → 422 (fields.code). Already on, or no setup waiting → 409. Needs X-C72-Client: 1.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaEnableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            },
+            "description": "On; save the recovery codes now"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict or duplicate"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Payload too large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Finish turning on two-step login",
+        "tags": [
+          "Me"
+        ],
+        "x-c72-access": "session"
+      }
+    },
+    "/api/v1/me/mfa/recovery-codes": {
+      "post": {
+        "description": "Step-up: without a proof in the last 5 minutes → 401 MFA_REQUIRED with fields[0].path \"stepUp\"; show the step-up dialog, call POST /api/v1/me/step-up, then retry. 10 new codes, shown only here; the old ones stop working. MFA off → 409. Needs X-C72-Client: 1.",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            },
+            "description": "New codes; save them now"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict or duplicate"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Get a new set of recovery codes",
+        "tags": [
+          "Me"
+        ],
+        "x-c72-access": "session+step-up"
+      }
+    },
+    "/api/v1/me/mfa/setup": {
+      "post": {
+        "description": "Needs the current password (wrong → 422 fields.password, counted as at login). Returns a new secret, shown only here: as an otpauth:// URI for a QR code and as text. Nothing changes for sign-in until /me/mfa/enable. Calling again replaces the waiting secret. Already on → 409. Needs X-C72-Client: 1.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaSetupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaSetupResponse"
+                }
+              }
+            },
+            "description": "Scan or type this into the authenticator app"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict or duplicate"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Payload too large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Start turning on two-step login",
+        "tags": [
+          "Me"
+        ],
+        "x-c72-access": "session"
+      }
+    },
+    "/api/v1/me/password": {
+      "post": {
+        "description": "Wrong currentPassword → 422 (fields.currentPassword) and counts toward the sign-in limits (429 as at login). A newPassword breaking the rules → 422 (fields.newPassword). On success every other device is signed out, an email tells the person, and this browser stays signed in. Sets a new session cookie: the old token stops working at once. Needs X-C72-Client: 1.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Password changed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Payload too large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Change your password",
+        "tags": [
+          "Me"
+        ],
+        "x-c72-access": "session"
+      }
+    },
+    "/api/v1/me/sessions": {
+      "get": {
+        "description": "Live sessions only, most recently used first. `current` marks this browser.",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionList"
+                }
+              }
+            },
+            "description": "Sessions"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Where you are signed in",
+        "tags": [
+          "Me"
+        ],
+        "x-c72-access": "session"
+      }
+    },
+    "/api/v1/me/sessions/sign-out-others": {
+      "post": {
+        "description": "This browser stays signed in. Needs X-C72-Client: 1.",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedOut"
+                }
+              }
+            },
+            "description": "Done"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Sign out every other device",
+        "tags": [
+          "Me"
+        ],
+        "x-c72-access": "session"
+      }
+    },
+    "/api/v1/me/sessions/{id}": {
+      "delete": {
+        "description": "Your own live sessions only; another person's id, or one already ended → 404. Ending this browser's own session also clears the cookie, like logout. Needs X-C72-Client: 1.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Signed out"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Sign out one device",
+        "tags": [
+          "Me"
+        ],
+        "x-c72-access": "session"
+      }
+    },
+    "/api/v1/me/step-up": {
+      "post": {
+        "description": "Covers step-up routes for 5 minutes. Users with two-step login send `code` or `recoveryCode` (single use); users without it send `password`. The wrong kind for the user → 422. Wrong password → 422 (fields.password), counted as at login. 422 \"That code didn't work…\" (fields.code) for every wrong, reused or unknown code; it counts toward the account lock (429 ACCOUNT_LOCKED, 429 RATE_LIMITED as at login). The 5th wrong code on one session ends it → 401 UNAUTHENTICATED: send the person to sign in again. Sets a new session cookie: the old token stops working at once. Needs X-C72-Client: 1.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesLeft"
+                }
+              }
+            },
+            "description": "Confirmed for 5 minutes"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Payload too large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Confirm it's you before a sensitive action",
+        "tags": [
+          "Me"
+        ],
+        "x-c72-access": "session"
       }
     },
     "/api/v1/t/{tenantId}": {
       "get": {
-        "description": "Any active member. Not a member, or the business is closed → 404 NOT_FOUND. Suspended → 403 TENANT_SUSPENDED. Read-only → writes give 403 TENANT_READ_ONLY.",
+        "description": "Any active member. Not a member, or the business is closed → 404 NOT_FOUND. Suspended → 403 TENANT_SUSPENDED. Read-only → writes give 403 TENANT_READ_ONLY. The business requires two-step login and the caller has none → 403 MFA_SETUP_REQUIRED.",
         "parameters": [
           {
             "in": "path",
@@ -2306,7 +3490,7 @@
         "x-c72-access": "member"
       },
       "patch": {
-        "description": "Needs settings.manage (owner). Send only the fields to change; `settings` keys merge into the stored ones. Status cannot be changed here. Audited as tenant.updated (field names only). Not a member, or the business is closed → 404 NOT_FOUND. Suspended → 403 TENANT_SUSPENDED. Read-only → writes give 403 TENANT_READ_ONLY.",
+        "description": "Needs settings.manage (owner). Send only the fields to change; `settings` keys merge into the stored ones. Turning settings.mfaRequired on while you don't have two-step login yourself → 422 (fields settings.mfaRequired), so you can't lock yourself out. Status cannot be changed here. Audited as tenant.updated (field names only). Not a member, or the business is closed → 404 NOT_FOUND. Suspended → 403 TENANT_SUSPENDED. Read-only → writes give 403 TENANT_READ_ONLY. The business requires two-step login and the caller has none → 403 MFA_SETUP_REQUIRED.",
         "parameters": [
           {
             "in": "path",
@@ -3668,7 +4852,7 @@
         "x-c72-access": "permission:user.view"
       },
       "patch": {
-        "description": "Needs user.change_role. roleKey: manager or salesperson (owner can't be given here → 422). Changing your own role → 403. Demoting the last active owner → 409 CONFLICT. teamIds replaces the member's teams (teams of this business, active members only → else 422); manager flags on teams they stay in are kept.",
+        "description": "Needs user.change_role. roleKey: manager or salesperson (owner can't be given here → 422). Changing your own role → 403. Demoting the last active owner → 409 CONFLICT. teamIds replaces the member's teams (teams of this business, active members only → else 422); manager flags on teams they stay in are kept. Step-up (D-029): without a proof in the last 5 minutes → 401 MFA_REQUIRED with fields[0].path \"stepUp\"; call POST /api/v1/me/step-up and retry.",
         "parameters": [
           {
             "in": "path",
@@ -3776,12 +4960,12 @@
         "tags": [
           "People"
         ],
-        "x-c72-access": "permission:user.change_role"
+        "x-c72-access": "permission:user.change_role+step-up"
       }
     },
     "/api/v1/t/{tenantId}/members/{id}/deactivate": {
       "post": {
-        "description": "Needs user.deactivate. Yourself → 403. Already deactivated, the last active owner, or a member who still has open leads or follow-ups (\"Hand over their leads first.\") → 409. Removes them from every team and switches fixed-user lead sources that pointed at them to none. Their next request to this business gets 404; other businesses they belong to are not affected. handoverUserId is not used yet (send null).",
+        "description": "Needs user.deactivate. Yourself → 403. Already deactivated, the last active owner, or a member who still has open leads or follow-ups (\"Hand over their leads first.\") → 409. Removes them from every team and switches fixed-user lead sources that pointed at them to none. Their next request to this business gets 404; other businesses they belong to are not affected. handoverUserId is not used yet (send null). Step-up (D-029): without a proof in the last 5 minutes → 401 MFA_REQUIRED with fields[0].path \"stepUp\"; call POST /api/v1/me/step-up and retry.",
         "parameters": [
           {
             "in": "path",
@@ -3889,7 +5073,7 @@
         "tags": [
           "People"
         ],
-        "x-c72-access": "permission:user.deactivate"
+        "x-c72-access": "permission:user.deactivate+step-up"
       }
     },
     "/api/v1/t/{tenantId}/members/{id}/reactivate": {

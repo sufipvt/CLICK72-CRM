@@ -82,6 +82,12 @@ describe("PATCH /api/v1/t/{tenantId}", () => {
   });
 
   test("settings merge key by key: other stored keys survive", async () => {
+    // mfaRequired is enforced since step 1.5: give the owner two-step login (and this session its code step).
+    await admin.query("UPDATE users SET mfa_enabled_at = now() WHERE email = $1", [DEMO_OWNER]);
+    await admin.query(
+      "UPDATE sessions SET mfa_verified_at = now() WHERE user_id = (SELECT id FROM users WHERE email = $1)",
+      [DEMO_OWNER],
+    );
     await admin.query(`UPDATE tenants SET settings = '{"mfaRequired": true, "futureKey": 1}' WHERE id = $1`, [demoId]);
     const res = await patch({ settings: { reminderDefaultMin: 30 } });
     expect(res.status).toBe(200);

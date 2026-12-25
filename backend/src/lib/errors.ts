@@ -55,6 +55,20 @@ export class AppError extends Error {
     return new AppError(401, "MFA_REQUIRED", message);
   }
 
+  /**
+   * A step-up route (D-029): the session is signed in but must prove itself again. `fields[0].path` is
+   * "stepUp", which is how the frontend tells this apart from the code screen after login.
+   */
+  static stepUpRequired(message = "Confirm it's you to continue."): AppError {
+    return new AppError(401, "MFA_REQUIRED", message, { fields: [{ path: "stepUp", message }] });
+  }
+
+  static mfaSetupRequired(
+    message = "This business requires two-step login. Turn it on in your account settings to continue.",
+  ): AppError {
+    return new AppError(403, "MFA_SETUP_REQUIRED", message);
+  }
+
   static forbidden(message = "You do not have permission to perform this action."): AppError {
     return new AppError(403, "FORBIDDEN", message);
   }

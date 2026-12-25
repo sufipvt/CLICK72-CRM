@@ -7,6 +7,10 @@ export type AuthContext = {
   sessionId: string;
   /** The user has MFA on and this session has not passed the code step yet (only routes that allow it see this). */
   mfaPending: boolean;
+  /** The user has two-step login turned on (D-029). */
+  mfaEnabled: boolean;
+  /** When this session last proved itself for a step-up route, or null (D-029). */
+  stepUpAt: Date | null;
 };
 
 /** Set by `requireTenant` (middleware/tenant.ts): the caller's active membership in the business in the URL. */

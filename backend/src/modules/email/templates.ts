@@ -109,13 +109,39 @@ export const templates = {
       { label: "Accept the invitation", url: appLink("/accept-invite", token) },
     ),
 
+  /** Step 1.5 (D-029). */
+  mfaEnabled: (name: string) =>
+    render(
+      "mfa_enabled",
+      "Two-step login was turned on",
+      name,
+      [
+        "Two-step login was just turned on for your Click 72 CRM account. Signing in now also needs a code from your authenticator app. Your other devices were signed out.",
+        "Keep your recovery codes somewhere safe: each one works once if you lose your phone.",
+        "If this was not you, reset your password now and tell your business owner.",
+      ],
+      { label: "Reset my password", url: appLink("/forgot-password") },
+    ),
+
+  mfaDisabled: (name: string) =>
+    render(
+      "mfa_disabled",
+      "Two-step login was turned off",
+      name,
+      [
+        "Two-step login was just turned off for your Click 72 CRM account. Signing in now needs only your password.",
+        "If this was not you, reset your password now and tell your business owner.",
+      ],
+      { label: "Reset my password", url: appLink("/forgot-password") },
+    ),
+
   passwordChanged: (name: string) =>
     render(
       "password_changed",
       "Your password was changed",
       name,
       [
-        "The password for your Click 72 CRM account was just changed, and every device was signed out.",
+        "The password for your Click 72 CRM account was just changed. Devices signed in with the old password were signed out.",
         "If this was not you, reset your password now and tell your business owner.",
       ],
       { label: "Reset my password", url: appLink("/forgot-password") },
