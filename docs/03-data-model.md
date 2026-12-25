@@ -73,7 +73,7 @@ CREATE POLICY tenant_isolation ON <t> FOR ALL TO c72_app
 > `tenants` has RLS too (`id = app_tenant_id()` for `c72_app`) so a tenant can read only itself.
 
 **`users`** — a person's login identity (global; one email = one user)
-| id uuid PK · email citext UNIQUE NOT NULL **PII** · name text **PII** · password_hash text (argon2id) · email_verified_at · mfa_secret 🔒 · mfa_enabled_at · mfa_recovery_codes text[] (argon2 hashes) · mfa_last_step bigint (last accepted TOTP time step; replay protection, step 1.5) · status CHECK IN ('active','locked','disabled') · failed_login_count int · locked_until · last_login_at · password_changed_at · created_at · updated_at |
+| id uuid PK · email citext UNIQUE NOT NULL **PII** · name text **PII** · password_hash text (argon2id) · email_verified_at · mfa_secret 🔒 · mfa_enabled_at · mfa_recovery_codes text[] (hex HMAC-SHA256 with `SESSION_PEPPER`, step 1.5) · mfa_last_step bigint (last accepted TOTP time step; replay protection, step 1.5) · status CHECK IN ('active','locked','disabled') · failed_login_count int · locked_until · last_login_at · password_changed_at · created_at · updated_at |
 `failed_login_count` is the Postgres fallback for the login lock: it decides the lock only when Redis is unreachable, and is reset to 0 on success and when `locked_until` is set (docs/04 §2.3, D-024).
 
 **`sessions`**

@@ -88,7 +88,7 @@ export function verifyTotp(secret: string, code: string, now = new Date()): numb
 
 export const RECOVERY_CODE_COUNT = 10;
 
-/** 10 single-use codes like `k7m2p-x9q4a` (50 random bits each). Show once; store only Argon2 hashes. */
+/** 10 single-use codes like `k7m2p-x9q4a` (50 random bits each). Show once; store only hashes (credentials.ts). */
 export function generateRecoveryCodes(): string[] {
   return Array.from({ length: RECOVERY_CODE_COUNT }, () => {
     const raw = base32Encode(randomBytes(7)).slice(0, 10).toLowerCase();

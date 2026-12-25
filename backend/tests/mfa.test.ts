@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import type { Client } from "pg";
 import { SEED_MFA_EMAIL, SEED_MFA_SECRET, SEED_TENANT_IDS } from "../scripts/seed";
 import { decryptSecret } from "../src/lib/crypto";
+import { hashRecoveryCode } from "../src/modules/auth/credentials";
 import {
   type ApiError,
   call,
@@ -111,7 +112,7 @@ describe("setup and enable", () => {
     const row = await userRow(DEMO_OWNER);
     expect(row.mfa_enabled_at).not.toBeNull();
     expect(row.mfa_recovery_codes).toHaveLength(10);
-    for (const stored of row.mfa_recovery_codes) expect(stored).toStartWith("$argon2id$");
+    for (const stored of row.mfa_recovery_codes) expect(stored).toMatch(/^[0-9a-f]{64}$/);
     for (const code of res.body.recoveryCodes) expect(JSON.stringify(row)).not.toContain(code);
 
     // Cookie rotated: the old token is dead, the new one is fully signed in (session marked verified).
@@ -123,6 +124,18 @@ describe("setup and enable", () => {
 
     const jobs = await queuedAuthEmails();
     expect(jobs.map((j) => j.data)).toEqual([expect.objectContaining({ kind: "notice", template: "mfa_enabled" })]);
+  });
+
+  test("recovery codes are stored as peppered hashes, never as the plain codes", async () => {
+    const { codes } = await turnOn(DEMO_OWNER);
+    const stored: string[] = (await userRow(DEMO_OWNER)).mfa_recovery_codes;
+    expect(stored).toHaveLength(10);
+    for (const code of codes) {
+      expect(stored).not.toContain(code);
+      expect(stored).not.toContain(code.replace("-", ""));
+    }
+    // Each stored value is the HMAC of one code, in the same order.
+    expect(stored).toEqual(codes.map(hashRecoveryCode));
   });
 
   test("after enable, /me works with the new cookie and shows mfaEnabled", async () => {

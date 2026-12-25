@@ -2,7 +2,6 @@ import { audit } from "../../lib/audit";
 import { decryptSecret, encryptSecret } from "../../lib/crypto";
 import { db } from "../../lib/db";
 import { AppError } from "../../lib/errors";
-import { hashPassword } from "../../lib/password";
 import { uuidv7 } from "../../lib/time";
 import { generateRecoveryCodes, generateTotpSecret, otpauthUri, verifyTotp } from "../../lib/totp";
 import type { AuthContext } from "../../middleware/request-id";
@@ -12,6 +11,7 @@ import {
   beforeCredentialCheck,
   checkPassword,
   codeAccepted,
+  hashRecoveryCode,
   loadUser,
   type SecondFactor,
   type SecondFactorResult,
@@ -41,10 +41,9 @@ function userAudit(auth: Pick<AuthContext, "userId" | "sessionId">, meta: Reques
 const notice = (userId: string, template: "mfa_enabled" | "mfa_disabled") =>
   queueAuthEmail({ kind: "notice", userId, noticeId: uuidv7(), template });
 
-/** Argon2 hashes of fresh codes, made outside any transaction (slow). */
-async function newRecoveryCodes(): Promise<{ codes: string[]; hashes: string[] }> {
+function newRecoveryCodes(): { codes: string[]; hashes: string[] } {
   const codes = generateRecoveryCodes();
-  return { codes, hashes: await Promise.all(codes.map((code) => hashPassword(code))) };
+  return { codes, hashes: codes.map(hashRecoveryCode) };
 }
 
 /**
@@ -83,7 +82,7 @@ export async function enableMfa(auth: AuthContext, code: string, meta: RequestMe
   // Not counted toward the lock: the person already proved their password at setup and this is their own new secret.
   if (step === null) throw AppError.invalid(WRONG_CODE_MESSAGE, [{ path: "code", message: WRONG_CODE_MESSAGE }]);
 
-  const { codes, hashes } = await newRecoveryCodes();
+  const { codes, hashes } = newRecoveryCodes();
   const now = new Date();
   const rawToken = await db.asIdentity(async (tx) => {
     const { count } = await tx.user.updateMany({
@@ -207,7 +206,7 @@ export async function disableMfa(auth: AuthContext, meta: RequestMeta): Promise<
 /** POST /me/mfa/recovery-codes (step-up). A new set of 10; the old ones stop working. Shown once. */
 export async function regenerateRecoveryCodes(auth: AuthContext, meta: RequestMeta): Promise<string[]> {
   if (!auth.mfaEnabled) throw AppError.conflict("Turn on two-step login first.");
-  const { codes, hashes } = await newRecoveryCodes();
+  const { codes, hashes } = newRecoveryCodes();
   await db.asIdentity(async (tx) => {
     await tx.user.update({ where: { id: auth.userId }, data: { mfaRecoveryCodes: hashes } });
     await audit(tx, userAudit(auth, meta, "auth.mfa_recovery_codes_regenerated"));

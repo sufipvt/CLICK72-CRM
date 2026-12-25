@@ -70,7 +70,7 @@ Counters live in Redis and are keyed by hashes of the email (account) and IP, ne
 - **Audit:** `auth.register` + `tenant.created` (in the new business), `auth.register_existing` (email hash), `auth.email_verified`, `auth.verification_resent`, `auth.password_reset_requested`, `auth.password_reset` (sessions revoked count). No token, link or address in any row.
 
 ### 2.5 MFA (BP §3.1, §8.1)
-- TOTP (RFC 6238, SHA-1, 30 s, 6 digits, ±1 step, constant-time compare), secret encrypted at rest; 10 recovery codes hashed with Argon2, single use. A code for a time step at or before `users.mfa_last_step` is refused (replay).
+- TOTP (RFC 6238, SHA-1, 30 s, 6 digits, ±1 step, constant-time compare), secret encrypted at rest; 10 recovery codes (50 random bits each), stored as peppered HMAC-SHA256 like session tokens (not Argon2: they are random, not passwords, D-029), single use. A code for a time step at or before `users.mfa_last_step` is refused (replay).
 - Setup needs the current password; the secret is *pending* (`mfa_secret` set, `mfa_enabled_at` NULL) until a code proves it. Turning it on ends every other session and emails the user; turning it off needs step-up and emails the user.
 - Wrong codes (sign-in or step-up) count toward the §2.3 account limits and lock; 5 on one session end it (`sessions.mfa_failed_count`). For a user with MFA on, a right password alone does not reset the counters; a right code does.
 - **Mandatory** for platform admins. Owners: optional by default, tenant setting `mfaRequired` forces all members: `requireTenant` answers 403 `MFA_SETUP_REQUIRED` to a member without MFA. The member turning it on must have MFA themselves (422), and MFA can't be turned off while a business the user is active in requires it (409).

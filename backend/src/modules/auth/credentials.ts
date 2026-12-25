@@ -1,7 +1,7 @@
 import { decryptSecret } from "../../lib/crypto";
 import { db } from "../../lib/db";
 import { AppError } from "../../lib/errors";
-import { hashEmail, hashIp } from "../../lib/hash";
+import { hashEmail, hashIp, hashSessionToken } from "../../lib/hash";
 import { verifyPassword } from "../../lib/password";
 import { normaliseRecoveryCode, verifyTotp } from "../../lib/totp";
 import { lockedError, recordAuthFailure } from "./auth.service";
@@ -77,6 +77,14 @@ export async function checkPassword(
   throw AppError.invalid(WRONG_PASSWORD_MESSAGE, [{ path: field, message: WRONG_PASSWORD_MESSAGE }]);
 }
 
+/**
+ * How a recovery code is stored: peppered HMAC (hex), like session tokens. The codes are 50 random bits, not
+ * passwords, so a slow hash adds nothing and an exact lookup needs no loop (D-029).
+ */
+export function hashRecoveryCode(code: string): string {
+  return Buffer.from(hashSessionToken(normaliseRecoveryCode(code))).toString("hex");
+}
+
 export type SecondFactor = { code: string } | { recoveryCode: string };
 
 export interface SecondFactorResult {
@@ -108,18 +116,8 @@ export async function verifySecondFactor(
     return count > 0 ? { method: "code", recoveryCodesLeft: null } : null;
   }
 
-  // shortcut: up to 10 Argon2 checks per try (slow, but 5 tries per session); add a code-id prefix if it shows in latency.
-  const typed = normaliseRecoveryCode(input.recoveryCode);
-  let matched: string | null = null;
-  for (const hash of user.mfaRecoveryCodes) {
-    if (await verifyPassword(typed, hash)) {
-      matched = hash;
-      break;
-    }
-  }
-  if (!matched) return null;
-  const hash = matched;
-  // array_remove in one statement, so two codes used at the same moment can't write each other back.
+  const hash = hashRecoveryCode(input.recoveryCode);
+  // Found and removed in one statement, so the same code (or two codes) used at the same moment can't both pass.
   const rows = await db.asIdentity(
     (tx) => tx.$queryRaw<{ left: number }[]>`
       UPDATE users SET mfa_recovery_codes = array_remove(mfa_recovery_codes, ${hash})
