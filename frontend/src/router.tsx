@@ -157,7 +157,9 @@ export const router = createBrowserRouter([
               },
               {
                 path: "profile",
-                lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).ProfilePage }),
+                lazy: async () => ({
+                  Component: (await import("@/pages/tenant/account/AccountSettingsPage")).AccountSettingsPage,
+                }),
               },
             ],
           },

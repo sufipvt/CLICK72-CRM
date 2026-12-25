@@ -1,5 +1,5 @@
 import { Building2, ChevronRight } from "lucide-react";
-import { Link, Navigate } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import { ErrorState } from "@/components/states/ErrorState";
 import { LoadingState } from "@/components/states/LoadingState";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +13,7 @@ import { useDocumentTitle } from "@/lib/use-document-title";
 export function SelectBusinessPage() {
   useDocumentTitle("Choose a business");
 
+  const location = useLocation();
   const { authStatus, user, memberships, error, refetch } = useMe();
   const logoutMutation = useLogoutMutation();
 
@@ -75,6 +76,7 @@ export function SelectBusinessPage() {
                 <Link
                   key={m.tenantId}
                   to={`/t/${m.tenantId}/dashboard`}
+                  state={location.state}
                   className="flex min-h-14 items-center justify-between gap-3 rounded-md border border-border bg-surface px-3.5 py-2.5 transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
                 >
                   <div className="flex min-w-0 items-center gap-3">

@@ -1,4 +1,5 @@
 import type { UseFormReturn } from "react-hook-form";
+import { Link, useParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -14,6 +15,8 @@ export interface BusinessPreferencesCardProps {
 }
 
 export function BusinessPreferencesCard({ form, controlsDisabled }: BusinessPreferencesCardProps) {
+  const { tenantId = "" } = useParams();
+
   return (
     <Card>
       <CardHeader>
@@ -136,15 +139,27 @@ export function BusinessPreferencesCard({ form, controlsDisabled }: BusinessPref
           <FormField
             control={form.control}
             name="settings.mfaRequired"
-            render={({ field }) => (
-              <FormItem className="flex min-h-11 items-center justify-between gap-4 space-y-0 rounded-md border border-border p-3.5">
-                <div className="space-y-0.5">
-                  <FormLabel>Require two-factor sign-in for everyone</FormLabel>
-                  <p className="text-xs text-ink-muted">Takes effect in a later update.</p>
+            render={({ field, fieldState }) => (
+              <FormItem className="space-y-2 rounded-md border border-border p-3.5">
+                <div className="flex min-h-11 items-center justify-between gap-4">
+                  <div className="space-y-0.5">
+                    <FormLabel>Require two-factor sign-in for everyone</FormLabel>
+                  </div>
+                  <FormControl>
+                    <Switch checked={field.value} onCheckedChange={field.onChange} disabled={controlsDisabled} />
+                  </FormControl>
                 </div>
-                <FormControl>
-                  <Switch checked={field.value} onCheckedChange={field.onChange} disabled={controlsDisabled} />
-                </FormControl>
+                {fieldState.error ? (
+                  <p role="alert" className="text-xs font-medium text-danger">
+                    Turn on two-step login for your own account first.{" "}
+                    <Link
+                      to={`/t/${tenantId}/profile?section=two-step`}
+                      className="underline text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-sm"
+                    >
+                      Open Account settings
+                    </Link>
+                  </p>
+                ) : null}
               </FormItem>
             )}
           />

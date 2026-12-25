@@ -17,6 +17,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { showToast } from "@/components/ui/toast";
+import { isStepUpCancelled, useStepUp } from "@/features/auth/StepUpContext";
 import { useCan, useCurrentMembership } from "@/features/auth/use-can";
 import { useMe } from "@/features/auth/use-me";
 import {
@@ -53,6 +54,7 @@ export function MemberDetailPage() {
   const isReadOnly = useReadOnly();
   const { user: currentUser } = useMe();
   const currentMembership = useCurrentMembership();
+  const { withStepUp } = useStepUp();
 
   const memberQuery = useMember(tenantId, membershipId);
   const teamsQuery = useTeams(tenantId, canChangeRole);
@@ -136,12 +138,15 @@ export function MemberDetailPage() {
     setFieldError(null);
 
     try {
-      await updateMutation.mutateAsync({
-        ...(roleChanged && selectedRole ? { roleKey: selectedRole } : {}),
-        ...(teamsChanged ? { teamIds: selectedTeamIds } : {}),
-      });
+      await withStepUp(() =>
+        updateMutation.mutateAsync({
+          ...(roleChanged && selectedRole ? { roleKey: selectedRole } : {}),
+          ...(teamsChanged ? { teamIds: selectedTeamIds } : {}),
+        }),
+      );
       showToast({ message: "Member updated.", variant: "success" });
     } catch (err) {
+      if (isStepUpCancelled(err)) return;
       if (err instanceof ApiHttpError) {
         if (err.status === 403 && err.parsed.code === "TENANT_READ_ONLY") {
           return;
@@ -163,14 +168,18 @@ export function MemberDetailPage() {
 
     try {
       if (confirmKind === "deactivate") {
-        await deactivateMutation.mutateAsync();
+        await withStepUp(() => deactivateMutation.mutateAsync());
         showToast({ message: `${memberName} was deactivated.`, variant: "success" });
       } else {
-        await reactivateMutation.mutateAsync();
+        await withStepUp(() => reactivateMutation.mutateAsync());
         showToast({ message: `${memberName} was reactivated.`, variant: "success" });
       }
       setConfirmKind(null);
     } catch (err) {
+      if (isStepUpCancelled(err)) {
+        setConfirmKind(null);
+        return;
+      }
       if (err instanceof ApiHttpError) {
         if (err.status === 403 && err.parsed.code === "TENANT_READ_ONLY") {
           setConfirmKind(null);

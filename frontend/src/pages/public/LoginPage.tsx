@@ -11,6 +11,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { resolvePostLoginPath } from "@/features/auth/AuthGuards";
 import { formatRetryWait, PasswordField, useCountdown } from "@/features/auth/account-ui";
+import { MfaCodeCard } from "@/features/auth/MfaCodeCard";
 import { useLoginMutation, useLogoutMutation } from "@/features/auth/use-auth";
 import { fetchMe, ME_QUERY_KEY, useMe } from "@/features/auth/use-me";
 import { ApiHttpError } from "@/lib/api-error";
@@ -159,8 +160,12 @@ export function LoginPage() {
       <Card className="w-full max-w-md">
         <CardHeader>
           <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">Click 72 CRM</p>
-          <CardTitle className="text-xl">Sign in</CardTitle>
-          <CardDescription>Sign in with your business email and password.</CardDescription>
+          <CardTitle className="text-xl">{isMfaBlocked ? "Two-step login" : "Sign in"}</CardTitle>
+          <CardDescription>
+            {isMfaBlocked
+              ? "Confirm your sign-in with your authenticator app or a recovery code."
+              : "Sign in with your business email and password."}
+          </CardDescription>
         </CardHeader>
 
         <CardContent className="space-y-4">
@@ -183,20 +188,29 @@ export function LoginPage() {
           ) : null}
 
           {isMfaBlocked ? (
-            <div className="space-y-4">
-              <div role="alert" className="rounded-md border border-border bg-surface-muted px-3 py-3 text-sm text-ink">
-                Two-factor sign-in is not available yet.
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-11 w-full"
-                disabled={logoutMutation.isPending}
-                onClick={() => logoutMutation.mutate()}
-              >
-                {logoutMutation.isPending ? "Cancelling…" : "Cancel"}
-              </Button>
-            </div>
+            <MfaCodeCard
+              isCancelling={logoutMutation.isPending}
+              onCancel={() => logoutMutation.mutate()}
+              onVerified={async (recoveryCodesLeft) => {
+                await queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
+                const freshMe = await queryClient.fetchQuery({
+                  queryKey: ME_QUERY_KEY,
+                  queryFn: fetchMe,
+                });
+                const target = resolvePostLoginPath(freshMe.memberships, nextParam);
+                if (typeof recoveryCodesLeft === "number" && recoveryCodesLeft <= 3) {
+                  navigate(target, { replace: true, state: { recoveryCodesLeft } });
+                  return;
+                }
+                navigate(target, { replace: true });
+              }}
+              onSessionEnded={(message) => {
+                setMfaPending(false);
+                form.setValue("password", "");
+                setBannerError({ message });
+                void queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
+              }}
+            />
           ) : (
             <>
               {bannerError ? (

@@ -36,7 +36,7 @@ export function RequireTenantAccess() {
   }
 
   if (authStatus === "mfa_required") {
-    return <Navigate to="/login" replace />;
+    return <Navigate to={buildLoginRedirectUrl(location.pathname, location.search)} replace />;
   }
 
   if (authStatus === "error") {
