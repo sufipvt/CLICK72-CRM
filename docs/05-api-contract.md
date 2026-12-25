@@ -35,9 +35,10 @@ Every non-2xx response:
 |---|---|---|
 | 400 | `INVALID_REQUEST` | malformed JSON, bad headers |
 | 401 | `UNAUTHENTICATED` | no/expired session |
-| 401 | `MFA_REQUIRED` | step-up code needed, or the session has not passed its sign-in code yet |
+| 401 | `MFA_REQUIRED` | the session has not passed its sign-in code yet, or a step-up route needs a fresh proof (then `fields: [{ path: "stepUp" }]`, D-029) |
 | 403 | `FORBIDDEN` | member without the permission, or missing `X-C72-Client` / bad Origin |
 | 403 | `TENANT_SUSPENDED` / `TENANT_READ_ONLY` | billing/platform state |
+| 403 | `MFA_SETUP_REQUIRED` | the business requires two-step login and the caller has none; `/me/*` still works so they can turn it on (D-029) |
 | 403 | `PASSWORD_CHANGE_REQUIRED` | invited/admin-created account must set a password first |
 | 404 | `NOT_FOUND` | missing, **or not yours** (other business, outside your scope) |
 | 409 | `DUPLICATE_LEAD` | phone match on manual create (`error.existing` summary if in scope) |
@@ -60,18 +61,28 @@ Every non-2xx response:
 | POST | `/auth/verify-email` | public | `{ token }` → 204; bad/expired/used → 422 (`fields.token`) |
 | POST | `/auth/resend-verification` | public | `{ email }` → 202 `{ message }` always; rate-limited |
 | POST | `/auth/login` | public | `{ email, password }` → cookie; `{ mfaRequired: true }` if MFA is on |
-| POST | `/auth/mfa` | partial session | `{ code }` |
+| POST | `/auth/mfa` | session-or-mfa-pending | `{ code }` or `{ recoveryCode }` → `{ recoveryCodesLeft }` + new cookie |
 | POST | `/auth/logout` | session | ends this session |
 | POST | `/auth/forgot-password` | public | `{ email }` → 202 `{ message }` always |
 | POST | `/auth/reset-password` | public | `{ token, password }` → 204; ends all sessions; never signs in; bad link → 422 (`fields.token`), weak password → 422 (`fields.password`) |
 | POST | `/auth/invitations/lookup` · `/auth/invitations/accept` | public | lookup `{ token }` → `{ businessName, roleName, email, accountExists }`; accept `{ token, name?, password? }` → `{ tenantId, newAccount }`. No account: name + password create a verified account and set the session cookie. Account exists: caller must be signed in as it, else 401 "Sign in as j•••@example.com to accept." Bad/expired/used/revoked → 422 (`fields.token`); 30/IP/hour (D-028) |
 | GET | `/me` | session | user, memberships `[{ tenantId, tenantName, role, permissions, timezone, country }]` |
-| PATCH | `/me` | session | name, phone, notification preferences |
-| POST | `/me/password` | session | current + new |
-| POST | `/me/mfa/setup` · `/me/mfa/enable` · `/me/mfa/disable` | session + step-up | |
-| GET | `/me/sessions` · DELETE `/me/sessions/{id}` · POST `/me/sessions/sign-out-others` | session | |
+| PATCH | `/me` | session | `{ name }` → `/me` body. Phone is per business; notification preferences come later |
+| POST | `/me/password` | session | `{ currentPassword, newPassword }` → 204 + new cookie; other sessions end |
+| POST | `/me/step-up` | session | `{ code }` / `{ recoveryCode }` (MFA on) or `{ password }` (MFA off) → `{ recoveryCodesLeft }` + new cookie; covers step-up routes for 5 min |
+| POST | `/me/mfa/setup` · `/me/mfa/enable` | session | setup `{ password }` → `{ otpauthUri, secret }`; enable `{ code }` → `{ recoveryCodes }` + new cookie |
+| POST | `/me/mfa/disable` · `/me/mfa/recovery-codes` | session+step-up | disable → 204 (409 while a business requires MFA); recovery-codes → `{ recoveryCodes }` |
+| GET | `/me/sessions` · DELETE `/me/sessions/{id}` · POST `/me/sessions/sign-out-others` | session | list `{ items: [{ id, createdAt, lastSeenAt, userAgent, ip, current }], nextCursor: null }`; delete → 204 (not yours → 404); sign-out-others → `{ signedOut }` |
 
-"Auth" values are the route's `x-c72-access` marker in `docs/openapi.json` (docs/04 §3): `public`, `session`, `session-or-mfa-pending`.
+"Auth" values are the route's `x-c72-access` marker in `docs/openapi.json` (docs/04 §3): `public`, `session`, `session-or-mfa-pending`; a `+step-up` suffix (e.g. `session+step-up`, `permission:user.deactivate+step-up`) means the session must also have stepped up in the last 5 minutes (D-029).
+
+#### Built in step 1.5 (D-029)
+- **Wrong codes.** `/auth/mfa` and `/me/step-up`: every wrong, reused or unknown code or recovery code → **422** `VALIDATION_FAILED` "That code didn't work. Check it and try again." (`fields.code`). Each counts toward the sign-in limits (429 `RATE_LIMITED` / `ACCOUNT_LOCKED` as at login). The 5th on one session ends it → **401** `UNAUTHENTICATED` "Too many wrong codes. Please sign in again."
+- **Wrong password** on `/me/password` (`fields.currentPassword`), `/me/step-up` and `/me/mfa/setup` (`fields.password`) → **422**, counted the same way.
+- **Step-up required** → **401** `MFA_REQUIRED` with `fields: [{ "path": "stepUp", "message": "Confirm it's you to continue." }]`. The sign-in code step's 401 `MFA_REQUIRED` has no `fields`.
+- **New cookie** (the old token stops working at once): `/auth/mfa`, `/me/step-up`, `/me/mfa/enable`, `/me/password`. `/me/mfa/enable` and `/me/password` also end every other session.
+- **Secret and recovery codes** appear only in the setup / enable / recovery-codes responses that create them.
+- `/me/mfa/setup` when MFA is already on → 409; `/me/mfa/enable` with nothing set up → 409; `/auth/mfa` on a session that already passed → 409.
 
 #### Built in step 1.1 (exact shapes)
 **`POST /api/v1/auth/login`** — public. Body (strict; unknown keys → 422): `{ "email": string ≤ 254, trimmed, case-insensitive, "password": string 1–128 }`.
@@ -96,7 +107,7 @@ Every non-2xx response:
 
 ### Business settings — `/t/{tenantId}`
 | GET | `/t/{tenantId}` | any member | business profile |
-| PATCH | `/t/{tenantId}` | `settings.manage` | name, contacts, timezone, country, settings |
+| PATCH | `/t/{tenantId}` | `settings.manage` | name, contacts, timezone, country, settings; turning `settings.mfaRequired` on without MFA yourself → 422 (`fields` `settings.mfaRequired`) |
 | POST | `/t/{tenantId}/logo` | `settings.manage` | multipart ≤ 1 MB — **not built yet** (needs object storage) |
 | GET · POST · PATCH | `/t/{tenantId}/lost-reasons[/{id}]` | read: member · write: `settings.manage` | no delete (deactivate) |
 | GET · POST · PATCH | `/t/{tenantId}/lead-sources[/{id}]` | read: member · write: `settings.manage` | auto-assign settings |
@@ -111,8 +122,8 @@ Every business route first answers the access rules in docs/04 §3 (404 outside 
 ### People
 | GET | `/t/{tenantId}/members` | `user.view` + scope | filters `role, status, teamId`; cursor, oldest first. Item: `membershipId, userId, name, email, displayName, phone, role, status, teams [{ id, name, isManager }], joinedAt` |
 | GET | `/t/{tenantId}/members/{id}` | `user.view` + scope | `{id}` = membership id; out of scope → 404. Workload/performance summary comes with reports (Phase 4) |
-| PATCH | `/t/{tenantId}/members/{id}` | `user.change_role` | `{ roleKey?, teamIds? }`; owner not grantable (422), own role (403), last owner (409) |
-| POST | `/t/{tenantId}/members/{id}/deactivate` | `user.deactivate` (+ step-up in 1.5) | `{ handoverUserId \| null }`; open leads/follow-ups → 409 until Phase 3 handover; self 403, last owner 409 |
+| PATCH | `/t/{tenantId}/members/{id}` | `user.change_role` + step-up | `{ roleKey?, teamIds? }`; owner not grantable (422), own role (403), last owner (409) |
+| POST | `/t/{tenantId}/members/{id}/deactivate` | `user.deactivate` + step-up | `{ handoverUserId \| null }`; open leads/follow-ups → 409 until Phase 3 handover; self 403, last owner 409 |
 | POST | `/t/{tenantId}/members/{id}/reactivate` | `user.deactivate` | same role, no teams; plan limit later |
 | GET | `/t/{tenantId}/invitations` | `user.invite` | open invites `{ id, email, role, team, invitedByName, expiresAt }` |
 | POST | `/t/{tenantId}/invitations` | `user.invite` | Idempotency-Key; `{ email, roleKey, teamId? }`; owner → 422; already a member → 409; 50/business/day; plan limit later |

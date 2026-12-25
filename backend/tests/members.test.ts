@@ -18,6 +18,7 @@ import {
   DEMO_OWNER,
   DEMO_SALES,
   freshSeed,
+  markSteppedUp,
   SECOND_OWNER,
   signedIn,
 } from "./helpers/auth";
@@ -32,6 +33,8 @@ const OWNER = m(1);
 const MANAGER = m(2);
 const SALES1 = m(3);
 const SALES2 = m(4);
+/** The seed's two-step-login salesperson (step 1.5), in no team. */
+const MFA_USER = m(5);
 const TEAM = seedId("8001", "team");
 const base = `/api/v1/t/${demoId}/members`;
 const META = { ip: null, userAgent: null, requestId: "members-test" };
@@ -72,6 +75,8 @@ beforeAll(async () => {
 beforeEach(async () => {
   await freshSeed(admin);
   owner = await signedIn(DEMO_OWNER);
+  // Role change and deactivate need step-up (D-029); step-up itself has its own tests.
+  await markSteppedUp(admin, owner);
 });
 
 afterAll(async () => {
@@ -86,7 +91,7 @@ describe("member scope: list and detail", () => {
   test("owner sees everyone; manager their team plus themselves; salesperson gets 403", async () => {
     const all = await callJson<Page>("GET", base, { cookie: owner });
     expect(all.status).toBe(200);
-    expect(ids(all.body)).toEqual([OWNER, MANAGER, SALES1, SALES2].sort());
+    expect(ids(all.body)).toEqual([OWNER, MANAGER, SALES1, SALES2, MFA_USER].sort());
     expect(all.body.items.find((i) => i.membershipId === MANAGER)?.teams).toEqual([
       { id: TEAM, name: "Sales Team", isManager: true },
     ]);
@@ -109,7 +114,7 @@ describe("member scope: list and detail", () => {
 
   test("filters and a real cursor", async () => {
     const sales = await callJson<Page>("GET", `${base}?role=salesperson`, { cookie: owner });
-    expect(ids(sales.body)).toEqual([SALES1, SALES2].sort());
+    expect(ids(sales.body)).toEqual([SALES1, SALES2, MFA_USER].sort());
     const inTeam = await callJson<Page>("GET", `${base}?teamId=${TEAM}`, { cookie: owner });
     expect(inTeam.body.items).toHaveLength(3);
     const gone = await callJson<Page>("GET", `${base}?status=deactivated`, { cookie: owner });
@@ -124,7 +129,7 @@ describe("member scope: list and detail", () => {
       seen.push(...page.body.items.map((i) => i.membershipId));
       cursor = page.body.nextCursor;
     } while (cursor);
-    expect(seen).toEqual([OWNER, MANAGER, SALES1, SALES2]);
+    expect(seen).toEqual([OWNER, MANAGER, SALES1, SALES2, MFA_USER]);
     expect((await callJson("GET", `${base}?cursor=bad`, { cookie: owner })).status).toBe(400);
   });
 });
@@ -152,6 +157,7 @@ describe("PATCH /members/{id}", () => {
       MANAGER,
     ]);
     const second = await signedIn(DEMO_MANAGER);
+    await markSteppedUp(admin, second);
     const ok = await callJson<Member>("PATCH", `${base}/${OWNER}`, { cookie: second, body: { roleKey: "manager" } });
     expect(ok.status).toBe(200);
     expect(ok.body.role).toBe("manager");
@@ -273,6 +279,7 @@ describe("deactivate / reactivate", () => {
 
   test("another business's membership id → 404", async () => {
     const second = await signedIn(SECOND_OWNER);
+    await markSteppedUp(admin, second);
     const res = await callJson("POST", `/api/v1/t/${secondId}/members/${SALES1}/deactivate`, {
       cookie: second,
       body: { handoverUserId: null },

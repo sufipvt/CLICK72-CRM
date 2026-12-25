@@ -19,6 +19,11 @@ const PROFILE_SELECT = {
   settings: true,
 } as const;
 
+/** The stored `mfaRequired` setting; unset reads as the default, false (D-029). */
+export function mfaRequiredIn(settings: unknown): boolean {
+  return storedSettings(settings).mfaRequired === true;
+}
+
 function storedSettings(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
@@ -44,12 +49,21 @@ export async function getTenantProfile(ctx: TenantAccess): Promise<TenantProfile
   return db.withTenant(ctx, (tx) => readProfile(tx, ctx.tenantId));
 }
 
-/** PATCH /t/{tenantId}. Settings merge key by key into what is stored (D-026); audit lists field names only. */
+export const MFA_SELF_LOCK_MESSAGE = "Turn on two-step login for your own account first.";
+
+/**
+ * PATCH /t/{tenantId}. Settings merge key by key into what is stored (D-026); audit lists field names only.
+ * Turning `mfaRequired` on needs the caller to have MFA themselves, or they would lock themselves out (D-029).
+ */
 export async function updateTenantProfile(
   ctx: TenantAccess,
   patch: TenantPatch,
   meta: RequestMeta,
+  callerMfaEnabled: boolean,
 ): Promise<TenantProfile> {
+  if (patch.settings?.mfaRequired === true && !callerMfaEnabled) {
+    throw AppError.invalid(MFA_SELF_LOCK_MESSAGE, [{ path: "settings.mfaRequired", message: MFA_SELF_LOCK_MESSAGE }]);
+  }
   return db.withTenant(ctx, async (tx) => {
     const current = await tx.tenant.findUnique({ where: { id: ctx.tenantId }, select: { settings: true } });
     if (!current) throw AppError.notFound();
