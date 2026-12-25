@@ -18,7 +18,16 @@ import {
 export const LOGIN_FAILED_MESSAGE = "Email or password is incorrect.";
 const loginFailed = () => new AppError(401, "UNAUTHENTICATED", LOGIN_FAILED_MESSAGE);
 
-type FailureReason = "unknown_email" | "wrong_password" | "inactive_user" | "locked";
+type FailureReason =
+  | "unknown_email"
+  | "wrong_password"
+  | "inactive_user"
+  | "locked"
+  // Step 1.5 (D-029): a wrong MFA code or recovery code, at login or step-up.
+  | "wrong_code";
+
+/** Audit action per place a credential is checked; all of them feed the same account counters. */
+type FailureAction = "auth.login_failed" | "auth.mfa_failed" | "auth.password_check_failed";
 
 export interface LoginResult extends NewSession {
   mfaRequired: boolean;
@@ -48,23 +57,15 @@ export async function login(
 
   if (!user || !passwordOk || user.status !== "active") {
     const reason: FailureReason = !user ? "unknown_email" : !passwordOk ? "wrong_password" : "inactive_user";
-    const accountFailures = await recordFailure(emailHash, ipHash);
-    const lockReset = await db.asIdentity(async (tx) => {
-      const reset = user ? await countFailure(tx, user, accountFailures, meta, now) : null;
-      await auditFailure(tx, { userId: user?.id ?? null, emailHash, reason, meta });
-      return reset;
-    });
-    // After commit (D-006): the lock email carries a reset link (docs/04 §2.3).
-    if (lockReset) await queueAuthEmail({ kind: "locked", tokenId: lockReset.tokenId, token: lockReset.sealedToken });
+    await recordAuthFailure({ user, email, reason, meta, action: "auth.login_failed" });
     throw loginFailed();
   }
 
   if (user.lockedUntil && user.lockedUntil > now) {
-    await db.asIdentity((tx) => auditFailure(tx, { userId: user.id, emailHash, reason: "locked", meta }));
-    throw AppError.accountLocked(
-      (user.lockedUntil.getTime() - now.getTime()) / 1000,
-      "This account is locked after too many failed attempts. Try again later.",
+    await db.asIdentity((tx) =>
+      auditFailure(tx, { userId: user.id, emailHash, reason: "locked", meta, action: "auth.login_failed" }),
     );
+    throw lockedError(user.lockedUntil, now);
   }
 
   const mfaRequired = user.mfaEnabledAt !== null;
@@ -77,8 +78,9 @@ export async function login(
     await tx.user.update({
       where: { id: user.id },
       data: {
-        failedLoginCount: 0,
-        lockedUntil: null,
+        // With MFA on, only a right code resets the counters (credentials.ts codeAccepted); otherwise signing in
+        // again after every few wrong codes would keep the account lock from ever being reached (D-029).
+        ...(mfaRequired ? {} : { failedLoginCount: 0, lockedUntil: null }),
         lastLoginAt: now,
         ...(newHash ? { passwordHash: newHash } : {}),
       },
@@ -98,8 +100,40 @@ export async function login(
     return created;
   });
 
-  await clearFailures(emailHash, ipHash);
+  if (!mfaRequired) await clearFailures(emailHash, ipHash);
   return { ...session, mfaRequired };
+}
+
+export function lockedError(lockedUntil: Date, now: Date): AppError {
+  return AppError.accountLocked(
+    (lockedUntil.getTime() - now.getTime()) / 1000,
+    "This account is locked after too many failed attempts. Try again later.",
+  );
+}
+
+/**
+ * One wrong credential, wherever it was checked (D-029): login, password change, MFA setup, MFA code at login or
+ * step-up. Counts toward the account+IP and account limits (Redis) and the Postgres lock, audits, and emails the
+ * reset link when this failure set a new lock. So codes or passwords can't be guessed across sessions.
+ */
+export async function recordAuthFailure(input: {
+  user: { id: string; lockedUntil: Date | null; status: string } | null;
+  email: string;
+  reason: FailureReason;
+  meta: RequestMeta;
+  action: FailureAction;
+}): Promise<void> {
+  const { user, meta } = input;
+  const emailHash = hashEmail(input.email);
+  const accountFailures = await recordFailure(emailHash, hashIp(meta.ip ?? "unknown"));
+  const now = new Date();
+  const lockReset = await db.asIdentity(async (tx) => {
+    const reset = user ? await countFailure(tx, user, accountFailures, meta, now) : null;
+    await auditFailure(tx, { userId: user?.id ?? null, emailHash, reason: input.reason, meta, action: input.action });
+    return reset;
+  });
+  // After commit (D-006): the lock email carries a reset link (docs/04 §2.3).
+  if (lockReset) await queueAuthEmail({ kind: "locked", tokenId: lockReset.tokenId, token: lockReset.sealedToken });
 }
 
 /**
@@ -145,13 +179,13 @@ async function countFailure(
 
 async function auditFailure(
   tx: TxClient,
-  entry: { userId: string | null; emailHash: string; reason: FailureReason; meta: RequestMeta },
+  entry: { userId: string | null; emailHash: string; reason: FailureReason; meta: RequestMeta; action: FailureAction },
 ) {
   await audit(tx, {
     tenantId: null,
     actorType: "user",
     actorUserId: entry.userId,
-    action: "auth.login_failed",
+    action: entry.action,
     entityType: "user",
     entityId: entry.userId,
     ip: entry.meta.ip,

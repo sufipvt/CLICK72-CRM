@@ -73,13 +73,13 @@ CREATE POLICY tenant_isolation ON <t> FOR ALL TO c72_app
 > `tenants` has RLS too (`id = app_tenant_id()` for `c72_app`) so a tenant can read only itself.
 
 **`users`** — a person's login identity (global; one email = one user)
-| id uuid PK · email citext UNIQUE NOT NULL **PII** · name text **PII** · password_hash text (argon2id) · email_verified_at · mfa_secret 🔒 · mfa_enabled_at · mfa_recovery_codes text[] (argon2 hashes) · status CHECK IN ('active','locked','disabled') · failed_login_count int · locked_until · last_login_at · password_changed_at · created_at · updated_at |
+| id uuid PK · email citext UNIQUE NOT NULL **PII** · name text **PII** · password_hash text (argon2id) · email_verified_at · mfa_secret 🔒 · mfa_enabled_at · mfa_recovery_codes text[] (hex HMAC-SHA256 with `SESSION_PEPPER`, step 1.5) · mfa_last_step bigint (last accepted TOTP time step; replay protection, step 1.5) · status CHECK IN ('active','locked','disabled') · failed_login_count int · locked_until · last_login_at · password_changed_at · created_at · updated_at |
 `failed_login_count` is the Postgres fallback for the login lock: it decides the lock only when Redis is unreachable, and is reset to 0 on success and when `locked_until` is set (docs/04 §2.3, D-024).
 
 **`sessions`**
-| id uuid PK · user_id FK · token_hash bytea UNIQUE (HMAC-SHA256 with `SESSION_PEPPER` of a 32-byte random token; raw token only in cookie) · created_at · last_seen_at · idle_expires_at · absolute_expires_at · revoked_at · revoke_reason · ip inet · user_agent text · mfa_verified_at |
+| id uuid PK · user_id FK · token_hash bytea UNIQUE (HMAC-SHA256 with `SESSION_PEPPER` of a 32-byte random token; raw token only in cookie) · created_at · last_seen_at · idle_expires_at · absolute_expires_at · revoked_at · revoke_reason · ip inet · user_agent text · mfa_verified_at · step_up_at (last step-up proof, valid 5 min, step 1.5) · mfa_failed_count int NOT NULL DEFAULT 0 (wrong codes on this session; the 5th revokes it, step 1.5) |
 Index: `(user_id) WHERE revoked_at IS NULL`.
-Read and written only through `db.asIdentity` (`c72_app`, no tenant). `revoke_reason`: `logout` · `replaced_by_login` (a new login on the same browser) · `password_reset` (every session of the user, step 1.3) — more come with step 1.5. `mfa_verified_at` NULL on a user with MFA on = the session only reaches logout and the code step. `last_seen_at` / `idle_expires_at` are written at most once per 5 minutes.
+Read and written only through `db.asIdentity` (`c72_app`, no tenant). `revoke_reason`: `logout` · `replaced_by_login` (a new login on the same browser) · `password_reset` (every session of the user, step 1.3) · `password_changed` / `mfa_enabled` (the user's other sessions) · `mfa_failures` (5 wrong codes) · `signed_out` (ended from the sessions list) — step 1.5. A token rotation (D-029) rewrites `token_hash` on the same row. `mfa_verified_at` NULL on a user with MFA on = the session only reaches logout and the code step. `last_seen_at` / `idle_expires_at` are written at most once per 5 minutes.
 
 **`email_verifications`**, **`password_resets`**, **`invitations`** (invitations is tenant-scoped, see below)
 | id · user_id · token_hash bytea UNIQUE · expires_at · used_at · sent_at · created_at · requested_ip |

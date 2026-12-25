@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Client } from "pg";
+import { SEED_MFA_EMAIL, SEED_MFA_SECRET } from "../scripts/seed";
 import { getSessionCookieName } from "../src/lib/cookies";
-import { call, DEMO_OWNER, freshSeed, login, SEED_PASSWORD } from "./helpers/auth";
+import { call, callJson, DEMO_OWNER, freshSeed, login, SEED_PASSWORD, sessionTokenFrom, totpNow } from "./helpers/auth";
 import { captureLogs } from "./helpers/capture-logs";
 import { connectAdminClient, resetTestTables } from "./helpers/test-db";
 
@@ -42,6 +43,54 @@ describe("logs during sign-in (docs/04 §8)", () => {
       "demo.click72.test",
       getSessionCookieName(),
     ]) {
+      expect(all).not.toContain(secret);
+    }
+  });
+});
+
+describe("logs during two-step login, step-up and password change (step 1.5)", () => {
+  test("hold no secret, code, recovery code or password", async () => {
+    const seen: string[] = [];
+    const lines = await captureLogs(async () => {
+      // The seed MFA user: a wrong code, then the right one.
+      const pending = (await login(SEED_MFA_EMAIL)).token as string;
+      await call("POST", "/api/v1/auth/mfa", { cookie: pending, body: { code: "000000" } });
+      const code = totpNow(SEED_MFA_SECRET);
+      // 6 digits could appear inside a timestamp by chance; as a JSON value it can't.
+      seen.push(`"${code}"`);
+      const ok = await call("POST", "/api/v1/auth/mfa", { cookie: pending, body: { code } });
+      const mfaCookie = sessionTokenFrom(ok) as string;
+
+      // The owner: setup (wrong password, then right), enable, step-up with a recovery code, new codes, password change.
+      let cookie = (await login(DEMO_OWNER)).token as string;
+      await call("POST", "/api/v1/me/mfa/setup", { cookie, body: { password: "a-wrong-password-123" } });
+      const setup = await callJson<{ secret: string }>("POST", "/api/v1/me/mfa/setup", {
+        cookie,
+        body: { password: SEED_PASSWORD },
+      });
+      seen.push(setup.body.secret);
+      const enable = await call("POST", "/api/v1/me/mfa/enable", {
+        cookie,
+        body: { code: totpNow(setup.body.secret) },
+      });
+      const codes = ((await enable.clone().json()) as { recoveryCodes: string[] }).recoveryCodes;
+      seen.push(...codes);
+      cookie = sessionTokenFrom(enable) as string;
+      const up = await call("POST", "/api/v1/me/step-up", { cookie, body: { recoveryCode: codes[0] } });
+      cookie = sessionTokenFrom(up) as string;
+      const fresh = await callJson<{ recoveryCodes: string[] }>("POST", "/api/v1/me/mfa/recovery-codes", { cookie });
+      seen.push(...fresh.body.recoveryCodes);
+      const changed = await call("POST", "/api/v1/me/password", {
+        cookie,
+        body: { currentPassword: SEED_PASSWORD, newPassword: "another long passphrase" },
+      });
+      seen.push(pending, mfaCookie, cookie, sessionTokenFrom(changed) as string);
+    });
+
+    expect(lines.filter((l) => l.includes('"HTTP request"')).length).toBeGreaterThanOrEqual(10);
+    const all = lines.join("\n");
+    expect(seen.length).toBeGreaterThan(20);
+    for (const secret of [...seen, SEED_MFA_SECRET, SEED_PASSWORD, "a-wrong-password-123", "another long passphrase"]) {
       expect(all).not.toContain(secret);
     }
   });

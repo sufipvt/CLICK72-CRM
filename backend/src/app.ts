@@ -16,12 +16,13 @@ import { invitationRoutes } from "./modules/invitations/invitations.routes";
 import { leadSourceRoutes } from "./modules/lead-sources/lead-sources.routes";
 import { lostReasonRoutes } from "./modules/lost-reasons/lost-reasons.routes";
 import { meRoutes } from "./modules/me/me.routes";
+import { meSecurityRoutes } from "./modules/me/me-security.routes";
 import { memberRoutes } from "./modules/members/members.routes";
 import { roleRoutes } from "./modules/roles/roles.routes";
 import { teamRoutes } from "./modules/teams/teams.routes";
 import { tenantRoutes } from "./modules/tenant/tenant.routes";
 
-export const API_VERSION = "0.5.0";
+export const API_VERSION = "0.6.0";
 
 export const OPENAPI_CONFIG = {
   openapi: "3.1.0",
@@ -33,8 +34,14 @@ export const OPENAPI_CONFIG = {
       "",
       "Every operation carries `x-c72-access`: who may call it. public · session · session-or-mfa-pending ·",
       "member (any active member of the business in {tenantId}) · permission:<key> (a member whose role has <key>).",
+      "A `+step-up` suffix means the session must also have proved itself via POST /api/v1/me/step-up in the last",
+      '5 minutes; otherwise 401 MFA_REQUIRED with fields[0].path = "stepUp".',
       "",
       "Changelog:",
+      "- 0.6.0 (step 1.5): POST /api/v1/auth/mfa; PATCH /api/v1/me; POST /me/password, /me/step-up, /me/mfa/setup, " +
+        "/me/mfa/enable, /me/mfa/disable, /me/mfa/recovery-codes; GET /me/sessions, DELETE /me/sessions/{id}, " +
+        "POST /me/sessions/sign-out-others. Step-up on PATCH …/members/{id} and POST …/members/{id}/deactivate. " +
+        "New error code MFA_SETUP_REQUIRED (403) on business routes when the business requires two-step login.",
       "- 0.5.0 (step 1.4): GET …/members, GET/PATCH …/members/{id}, POST …/members/{id}/deactivate · /reactivate; " +
         "GET/POST …/invitations, POST …/invitations/{id}/resend · /revoke; GET/POST …/teams, PATCH …/teams/{id}, " +
         "PUT …/teams/{id}/members; GET …/roles; POST /api/v1/auth/invitations/lookup · /accept.",
@@ -156,6 +163,7 @@ app.openapi(readyRoute, async (c) => {
 
 app.route("/", authRoutes);
 app.route("/", meRoutes);
+app.route("/", meSecurityRoutes);
 app.route("/", tenantRoutes);
 app.route("/", lostReasonRoutes);
 app.route("/", leadSourceRoutes);

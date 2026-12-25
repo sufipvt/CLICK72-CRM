@@ -172,7 +172,6 @@ export async function updateMember(ctx: TenantAccess, id: string, patch: MemberP
  * stay valid for other businesses; requireTenant refuses this one on the next request.
  */
 export async function deactivateMember(ctx: TenantAccess, id: string, meta: RequestMeta): Promise<Member> {
-  // TODO(1.5): step-up MFA before this runs (docs/05 People).
   return lastOwnerGuard(
     db.withTenant(ctx, async (tx) => {
       const current = await loadInScope(tx, ctx, id);

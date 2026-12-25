@@ -7,6 +7,8 @@ model User {
   mfaSecret         String?   @map("mfa_secret")
   mfaEnabledAt      DateTime? @map("mfa_enabled_at") @db.Timestamptz
   mfaRecoveryCodes  String[]  @default([]) @map("mfa_recovery_codes")
+  /// Last accepted TOTP time step; a code for this step or an earlier one is refused (replay, D-029).
+  mfaLastStep       BigInt?   @map("mfa_last_step")
   status            String    @default("active")
   failedLoginCount  Int       @default(0) @map("failed_login_count")
   lockedUntil       DateTime? @map("locked_until") @db.Timestamptz
@@ -36,6 +38,10 @@ model Session {
   ip                String?   @db.Inet
   userAgent         String?   @map("user_agent")
   mfaVerifiedAt     DateTime? @map("mfa_verified_at") @db.Timestamptz
+  /// Last fresh proof (code, recovery code or password) for step-up routes; valid 5 minutes (D-029).
+  stepUpAt          DateTime? @map("step_up_at") @db.Timestamptz
+  /// Wrong MFA codes on this session; the 5th revokes it (D-029).
+  mfaFailedCount    Int       @default(0) @map("mfa_failed_count")
 
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 

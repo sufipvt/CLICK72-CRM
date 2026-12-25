@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import { app } from "../src/app";
-import { access } from "../src/middleware/access";
+import { access, isKnownAccess, isTenantAccess } from "../src/middleware/access";
 import { call } from "./helpers/auth";
 import { documentedAccess, documentedRoutes, routeAccessProblems } from "./helpers/route-audit";
 
@@ -30,6 +30,21 @@ describe("route audit: every route is public() or protected (docs/04 §3)", () =
       expect(levels.get(`POST /api/v1/t/{tenantId}/${res}`)).toBe("permission:settings.manage");
       expect(levels.get(`PATCH /api/v1/t/{tenantId}/${res}/{id}`)).toBe("permission:settings.manage");
     }
+  });
+
+  test("the step 1.5 step-up routes carry the +step-up marker, and only a known base takes it", () => {
+    const levels = documentedAccess(app);
+    expect(levels.get("PATCH /api/v1/t/{tenantId}/members/{id}")).toBe("permission:user.change_role+step-up");
+    expect(levels.get("POST /api/v1/t/{tenantId}/members/{id}/deactivate")).toBe("permission:user.deactivate+step-up");
+    expect(levels.get("POST /api/v1/me/mfa/disable")).toBe("session+step-up");
+    expect(levels.get("POST /api/v1/me/mfa/recovery-codes")).toBe("session+step-up");
+    expect(levels.get("POST /api/v1/auth/mfa")).toBe("session-or-mfa-pending");
+    expect(isKnownAccess("public+step-up")).toBe(false);
+    expect(isKnownAccess("session-or-mfa-pending+step-up")).toBe(false);
+    expect(isKnownAccess("permission:lead.fly+step-up")).toBe(false);
+    expect(isKnownAccess("session+stepup")).toBe(false);
+    expect(isTenantAccess("permission:user.deactivate+step-up")).toBe(true);
+    expect(isTenantAccess("session+step-up")).toBe(false);
   });
 
   test("an OpenAPI route without a marker makes the audit fail", () => {

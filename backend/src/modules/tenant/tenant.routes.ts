@@ -4,6 +4,7 @@ import { TenantParamsSchema } from "../../lib/route-schemas";
 import { access } from "../../middleware/access";
 import { zodValidationHook } from "../../middleware/error-handler";
 import type { AppVariables } from "../../middleware/request-id";
+import { authOf } from "../../middleware/session";
 import { tenantOf } from "../../middleware/tenant";
 import { requestMeta } from "../auth/session.service";
 import { TenantPatchSchema, TenantProfileSchema } from "./tenant.schemas";
@@ -13,7 +14,8 @@ export const tenantRoutes = new OpenAPIHono<{ Variables: AppVariables }>({ defau
 
 const ACCESS_ERRORS =
   "Not a member, or the business is closed → 404 NOT_FOUND. Suspended → 403 TENANT_SUSPENDED. " +
-  "Read-only → writes give 403 TENANT_READ_ONLY.";
+  "Read-only → writes give 403 TENANT_READ_ONLY. The business requires two-step login and the caller has none → " +
+  "403 MFA_SETUP_REQUIRED.";
 
 const getRoute = createRoute({
   ...access.member(),
@@ -37,6 +39,8 @@ const patchRoute = createRoute({
   summary: "Change the business profile and settings",
   description:
     "Needs settings.manage (owner). Send only the fields to change; `settings` keys merge into the stored ones. " +
+    "Turning settings.mfaRequired on while you don't have two-step login yourself → 422 (fields " +
+    "settings.mfaRequired), so you can't lock yourself out. " +
     `Status cannot be changed here. Audited as tenant.updated (field names only). ${ACCESS_ERRORS}`,
   request: {
     params: TenantParamsSchema,
@@ -53,6 +57,7 @@ tenantRoutes.openapi(getRoute, async (c) => {
 });
 
 tenantRoutes.openapi(patchRoute, async (c) => {
-  const profile = await updateTenantProfile(tenantOf(c), c.req.valid("json"), requestMeta(c, c.get("requestId")));
+  const meta = requestMeta(c, c.get("requestId"));
+  const profile = await updateTenantProfile(tenantOf(c), c.req.valid("json"), meta, authOf(c).mfaEnabled);
   return c.json(profile, 200);
 });

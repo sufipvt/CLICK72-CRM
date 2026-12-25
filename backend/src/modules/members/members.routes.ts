@@ -49,8 +49,12 @@ const getRoute = createRoute({
   },
 });
 
+const STEP_UP =
+  'Step-up (D-029): without a proof in the last 5 minutes → 401 MFA_REQUIRED with fields[0].path "stepUp"; ' +
+  "call POST /api/v1/me/step-up and retry.";
+
 const patchRoute = createRoute({
-  ...access.permission("user.change_role"),
+  ...access.permission("user.change_role", { stepUp: true }),
   method: "patch",
   path: "/api/v1/t/{tenantId}/members/{id}",
   tags: ["People"],
@@ -58,7 +62,8 @@ const patchRoute = createRoute({
   description:
     "Needs user.change_role. roleKey: manager or salesperson (owner can't be given here → 422). Changing your " +
     "own role → 403. Demoting the last active owner → 409 CONFLICT. teamIds replaces the member's teams " +
-    "(teams of this business, active members only → else 422); manager flags on teams they stay in are kept.",
+    "(teams of this business, active members only → else 422); manager flags on teams they stay in are kept. " +
+    STEP_UP,
   request: { params: TenantItemParamsSchema, body: { required: true, content: json(MemberPatchSchema) } },
   responses: {
     200: { description: "Updated", content: json(MemberSchema) },
@@ -67,7 +72,7 @@ const patchRoute = createRoute({
 });
 
 const deactivateRoute = createRoute({
-  ...access.permission("user.deactivate"),
+  ...access.permission("user.deactivate", { stepUp: true }),
   method: "post",
   path: "/api/v1/t/{tenantId}/members/{id}/deactivate",
   tags: ["People"],
@@ -76,7 +81,8 @@ const deactivateRoute = createRoute({
     "Needs user.deactivate. Yourself → 403. Already deactivated, the last active owner, or a member who still " +
     'has open leads or follow-ups ("Hand over their leads first.") → 409. Removes them from every team and ' +
     "switches fixed-user lead sources that pointed at them to none. Their next request to this business gets " +
-    "404; other businesses they belong to are not affected. handoverUserId is not used yet (send null).",
+    "404; other businesses they belong to are not affected. handoverUserId is not used yet (send null). " +
+    STEP_UP,
   request: { params: TenantItemParamsSchema, body: { required: true, content: json(DeactivateBodySchema) } },
   responses: {
     200: { description: "Deactivated", content: json(MemberSchema) },

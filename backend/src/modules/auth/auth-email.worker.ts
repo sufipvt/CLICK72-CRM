@@ -3,7 +3,7 @@ import { db } from "../../lib/db";
 import { logger } from "../../lib/logger";
 import { type SendEmail, sendEmail } from "../email/email.service";
 import { type RenderedEmail, templates } from "../email/templates";
-import type { AuthEmailJob } from "./auth-email.queue";
+import type { AuthEmailJob, NoticeTemplate } from "./auth-email.queue";
 import { authEmailJobId } from "./auth-email.queue";
 
 type TokenTable = "verification" | "reset";
@@ -46,6 +46,12 @@ function tokenSkipReason(row: TokenState | null, table: TokenTable, now: Date): 
 
 export type AuthEmailResult = "sent" | "skipped";
 
+const NOTICES: Record<NoticeTemplate, (name: string) => RenderedEmail> = {
+  mfa_enabled: templates.mfaEnabled,
+  mfa_disabled: templates.mfaDisabled,
+  password_changed: templates.passwordChanged,
+};
+
 /**
  * One `auth-email` job (D-027). Token emails go out only while the token is unused, unexpired, not yet sent
  * and its user active; `sent_at` is set after the provider accepted it, so running the job again sends nothing.
@@ -83,7 +89,7 @@ export async function processAuthEmail(job: AuthEmailJob, send: SendEmail = send
 
   if (job.kind === "invite") return processInvite(job, deliver, skip, now);
 
-  // shortcut: these two have no sent_at, so a manual re-run of the same job sends again; BullMQ's jobId and
+  // shortcut: these have no sent_at, so a manual re-run of the same job sends again; BullMQ's jobId and
   // Resend's Idempotency-Key stop accidental repeats. Add a notice table if that ever matters.
   if (job.kind === "password_changed") {
     const row = await readToken("reset", job.tokenId);
@@ -95,7 +101,10 @@ export async function processAuthEmail(job: AuthEmailJob, send: SendEmail = send
     tx.user.findUnique({ where: { id: job.userId }, select: { email: true, name: true, status: true } }),
   );
   if (user?.status !== "active") return skip("user_inactive");
-  await deliver(user.email, templates.signupExists(user.name));
+  await deliver(
+    user.email,
+    job.kind === "notice" ? NOTICES[job.template](user.name) : templates.signupExists(user.name),
+  );
   return "sent";
 }
 
