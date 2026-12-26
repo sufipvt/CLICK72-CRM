@@ -1,5 +1,6 @@
 import { PERMISSIONS, type PermissionKey } from "@click72/shared/permissions";
 import { requirePermission } from "./permission";
+import { requireStaff } from "./platform-session";
 import { requireAuth, requireStepUp } from "./session";
 import { requireTenant } from "./tenant";
 
@@ -11,14 +12,22 @@ import { requireTenant } from "./tenant";
  *
  * The marker goes into the OpenAPI document as `x-c72-access`, and the route-audit test fails for any
  * route without one. The middleware it carries does the actual check. Routes under `/api/v1/t/{tenantId}`
- * must use `member()` or `permission(key)`, and only they may (D-026).
+ * must use `member()` or `permission(key)`, and only they may (D-026). Routes under `/api/v1/platform` (Click 72
+ * staff) must use `platform()` or `platformOrMfaPending()`, and only they may; login there is public (D-030).
  *
  * `{ stepUp: true }` (D-029) adds a fresh proof within 5 minutes (code, recovery code, or password without MFA)
  * after every other check, and appends "+step-up" to the marker so the route audit and the OpenAPI show it.
  */
 export const ACCESS_FIELD = "x-c72-access";
 
-export const ACCESS_LEVELS = ["public", "session", "session-or-mfa-pending", "member"] as const;
+export const ACCESS_LEVELS = [
+  "public",
+  "session",
+  "session-or-mfa-pending",
+  "member",
+  "platform",
+  "platform-or-mfa-pending",
+] as const;
 type BaseAccess = (typeof ACCESS_LEVELS)[number] | `permission:${PermissionKey}`;
 export type AccessLevel = BaseAccess | `${BaseAccess}${typeof STEP_UP_SUFFIX}`;
 
@@ -42,6 +51,11 @@ export function isTenantAccess(value: unknown): boolean {
   return base === "member" || base.startsWith("permission:");
 }
 
+/** Markers for Click 72 staff routes. */
+export function isPlatformAccess(value: unknown): boolean {
+  return value === "platform" || value === "platform-or-mfa-pending";
+}
+
 interface AccessOptions {
   stepUp?: boolean;
 }
@@ -58,6 +72,13 @@ export const access = {
   sessionOrMfaPending: () => ({
     [ACCESS_FIELD]: "session-or-mfa-pending" as const,
     middleware: [requireAuth({ allowMfaPending: true })],
+  }),
+  /** A staff session that has passed the code step. Reads only the admin cookie. */
+  platform: () => ({ [ACCESS_FIELD]: "platform" as const, middleware: [requireStaff()] }),
+  /** A staff session, also one still waiting for its code. Staff logout and `/platform/auth/mfa` only. */
+  platformOrMfaPending: () => ({
+    [ACCESS_FIELD]: "platform-or-mfa-pending" as const,
+    middleware: [requireStaff({ allowMfaPending: true })],
   }),
   /** Any active member of the business in `{tenantId}`. */
   member: () => ({ [ACCESS_FIELD]: "member" as const, middleware: [requireAuth(), requireTenant()] }),

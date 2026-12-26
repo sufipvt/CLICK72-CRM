@@ -7,6 +7,7 @@ import { pingRedis } from "./lib/redis";
 import { access } from "./middleware/access";
 import { csrfMiddleware } from "./middleware/csrf";
 import { handleError, handleNotFound, zodValidationHook } from "./middleware/error-handler";
+import { platformGuardMiddleware } from "./middleware/platform-guard";
 import { rateLimitMiddleware } from "./middleware/rate-limit";
 import { type AppVariables, requestIdMiddleware } from "./middleware/request-id";
 import { requestLogMiddleware } from "./middleware/request-log";
@@ -18,11 +19,12 @@ import { lostReasonRoutes } from "./modules/lost-reasons/lost-reasons.routes";
 import { meRoutes } from "./modules/me/me.routes";
 import { meSecurityRoutes } from "./modules/me/me-security.routes";
 import { memberRoutes } from "./modules/members/members.routes";
+import { platformAuthRoutes } from "./modules/platform-auth/platform-auth.routes";
 import { roleRoutes } from "./modules/roles/roles.routes";
 import { teamRoutes } from "./modules/teams/teams.routes";
 import { tenantRoutes } from "./modules/tenant/tenant.routes";
 
-export const API_VERSION = "0.6.0";
+export const API_VERSION = "0.7.0";
 
 export const OPENAPI_CONFIG = {
   openapi: "3.1.0",
@@ -33,11 +35,14 @@ export const OPENAPI_CONFIG = {
       "Click 72 CRM backend API.",
       "",
       "Every operation carries `x-c72-access`: who may call it. public · session · session-or-mfa-pending ·",
-      "member (any active member of the business in {tenantId}) · permission:<key> (a member whose role has <key>).",
+      "member (any active member of the business in {tenantId}) · permission:<key> (a member whose role has <key>) ·",
+      "platform (Click 72 staff, admin cookie, code step passed) · platform-or-mfa-pending (staff, also before the code).",
       "A `+step-up` suffix means the session must also have proved itself via POST /api/v1/me/step-up in the last",
       '5 minutes; otherwise 401 MFA_REQUIRED with fields[0].path = "stepUp".',
       "",
       "Changelog:",
+      "- 0.7.0 (step 1.6): staff sign-in for the admin app: POST /api/v1/platform/auth/login, /platform/auth/mfa, " +
+        "/platform/auth/logout, GET /api/v1/platform/me. Own cookie; a customer session never works there, or the reverse.",
       "- 0.6.0 (step 1.5): POST /api/v1/auth/mfa; PATCH /api/v1/me; POST /me/password, /me/step-up, /me/mfa/setup, " +
         "/me/mfa/enable, /me/mfa/disable, /me/mfa/recovery-codes; GET /me/sessions, DELETE /me/sessions/{id}, " +
         "POST /me/sessions/sign-out-others. Step-up on PATCH …/members/{id} and POST …/members/{id}/deactivate. " +
@@ -63,6 +68,7 @@ export const app = new OpenAPIHono<{ Variables: AppVariables }>({
 app.use("*", requestIdMiddleware);
 app.use("*", securityHeadersMiddleware);
 app.use("*", requestLogMiddleware);
+app.use("/api/v1/platform/*", platformGuardMiddleware);
 app.use("/api/*", rateLimitMiddleware({ namespace: "api-global", limit: 300, windowSeconds: 60 }));
 // Handbook §9: request bodies are capped (1 MB default). Checked after the rate limit so floods are counted first.
 app.use(
@@ -171,6 +177,7 @@ app.route("/", memberRoutes);
 app.route("/", invitationRoutes);
 app.route("/", teamRoutes);
 app.route("/", roleRoutes);
+app.route("/", platformAuthRoutes);
 
 if (env.NODE_ENV !== "production") {
   app.doc31("/openapi", OPENAPI_CONFIG);

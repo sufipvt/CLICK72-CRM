@@ -74,7 +74,7 @@ Every non-2xx response:
 | POST | `/me/mfa/disable` · `/me/mfa/recovery-codes` | session+step-up | disable → 204 (409 while a business requires MFA); recovery-codes → `{ recoveryCodes }` |
 | GET | `/me/sessions` · DELETE `/me/sessions/{id}` · POST `/me/sessions/sign-out-others` | session | list `{ items: [{ id, createdAt, lastSeenAt, userAgent, ip, current }], nextCursor: null }`; delete → 204 (not yours → 404); sign-out-others → `{ signedOut }` |
 
-"Auth" values are the route's `x-c72-access` marker in `docs/openapi.json` (docs/04 §3): `public`, `session`, `session-or-mfa-pending`; a `+step-up` suffix (e.g. `session+step-up`, `permission:user.deactivate+step-up`) means the session must also have stepped up in the last 5 minutes (D-029).
+"Auth" values are the route's `x-c72-access` marker in `docs/openapi.json` (docs/04 §3): `public`, `session`, `session-or-mfa-pending`, `platform`, `platform-or-mfa-pending`; a `+step-up` suffix (e.g. `session+step-up`, `permission:user.deactivate+step-up`) means the session must also have stepped up in the last 5 minutes (D-029).
 
 #### Built in step 1.5 (D-029)
 - **Wrong codes.** `/auth/mfa` and `/me/step-up`: every wrong, reused or unknown code or recovery code → **422** `VALIDATION_FAILED` "That code didn't work. Check it and try again." (`fields.code`). Each counts toward the sign-in limits (429 `RATE_LIMITED` / `ACCOUNT_LOCKED` as at login). The 5th on one session ends it → **401** `UNAUTHENTICATED` "Too many wrong codes. Please sign in again."
@@ -206,7 +206,19 @@ Website payload (customer docs in `docs/integrations/website.md`, written in Pha
 ```
 
 ### Platform (Click 72 staff, `admin.click72.com`, platform session)
-`POST /platform/auth/login` · `/platform/auth/mfa` · `/platform/auth/logout` · `GET /platform/tenants` · `GET /platform/tenants/{id}` (metadata + counts only) · `POST /platform/tenants/{id}/suspend|reactivate|close` · `GET/POST/PATCH /platform/plans` · `GET /platform/health` (queue depth, reminder lag, webhook failure rates, error rates) · `GET/POST /platform/support-grants` · `POST /platform/announcements` · `GET/PATCH /platform/feature-flags` · `GET /platform/audit-logs`.
+Built in step 1.6 (D-030). Only the admin cookie counts here (`__Host-c72_admin_sid`; local: `c72_admin_sid`).
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST | `/platform/auth/login` | public | `{ email, password }` → 200 `{ mfaRequired: true }` always + cookie (10 min); any failure → the same 401; limits and lock → 429 |
+| POST | `/platform/auth/mfa` | platform-or-mfa-pending | `{ code }` → 204 + new cookie (up to 12 h); wrong or used → 422 `fields.code`, the 5th → 401; already passed → 409 |
+| POST | `/platform/auth/logout` | platform-or-mfa-pending | 204, cookie cleared |
+| GET | `/platform/me` | platform | `{ id, email, name, role }` |
+
+Every response carries `X-Robots-Tag: noindex, nofollow`. With `PLATFORM_IP_ALLOWLIST` set, any other IP gets 404 on all of them.
+
+Planned for later steps:
+`GET /platform/tenants` · `GET /platform/tenants/{id}` (metadata + counts only) · `POST /platform/tenants/{id}/suspend|reactivate|close` · `GET/POST/PATCH /platform/plans` · `GET /platform/health` (queue depth, reminder lag, webhook failure rates, error rates) · `GET/POST /platform/support-grants` · `POST /platform/announcements` · `GET/PATCH /platform/feature-flags` · `GET /platform/audit-logs`.
 
 ### Health
 `GET /health` (process up, no dependencies) · `GET /ready` (Postgres + Redis reachable, migrations applied) — no auth, only `ok`/`fail`.

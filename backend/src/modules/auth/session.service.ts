@@ -171,6 +171,6 @@ export function coarseIp(ip: string | null): string | null {
   return null;
 }
 
-function minDate(a: Date, b: Date): Date {
+export function minDate(a: Date, b: Date): Date {
   return a.getTime() <= b.getTime() ? a : b;
 }

@@ -32,6 +32,10 @@ interface SeedBusiness {
 export const SEED_MFA_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
 export const SEED_MFA_EMAIL = "mfa@demo.click72.test";
 
+/** Click 72 staff account for the admin app (step 1.6). Its key is fixed and public for the same reason. */
+export const SEED_STAFF_EMAIL = "staff@click72.test";
+export const SEED_STAFF_MFA_SECRET = "KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU";
+
 const BUSINESSES: SeedBusiness[] = [
   {
     block: "8001",
@@ -60,7 +64,7 @@ const BUSINESSES: SeedBusiness[] = [
   },
 ];
 
-const ID_KINDS = { tenant: 1, user: 2, member: 3, team: 4, source: 5, reason: 6, invite: 7 } as const;
+const ID_KINDS = { tenant: 1, user: 2, member: 3, team: 4, source: 5, reason: 6, invite: 7, staff: 8 } as const;
 
 /** Fixed, valid UUIDv7s: the same row gets the same id on every machine and every run. */
 export function seedId(block: string, kind: keyof typeof ID_KINDS, n = 1): string {
@@ -71,10 +75,10 @@ export const SEED_TENANT_IDS = BUSINESSES.map((b) => seedId(b.block, "tenant"));
 
 /**
  * Every insert skips rows that already exist, so a second run changes nothing, not even passwords.
- * Returns the emails that can log in.
+ * Returns the customer emails that can log in.
  */
 export async function runSeed({ password }: { password: string }): Promise<string[]> {
-  const { withTenant } = await import("../src/lib/db");
+  const { asPlatform, withTenant } = await import("../src/lib/db");
   const { hashPassword } = await import("../src/lib/password");
   const { createBusinessWithDefaults } = await import("../src/modules/tenant/create-business");
   const { hashSessionToken, randomTokenBase64Url } = await import("../src/lib/hash");
@@ -152,6 +156,22 @@ export async function runSeed({ password }: { password: string }): Promise<strin
     });
   }
 
+  await asPlatform((tx) =>
+    tx.platformAdmin.createMany({
+      data: [
+        {
+          id: seedId("8001", "staff"),
+          email: SEED_STAFF_EMAIL,
+          name: "Demo Staff",
+          passwordHash,
+          mfaSecret: encryptSecret(SEED_STAFF_MFA_SECRET),
+          role: "support",
+        },
+      ],
+      skipDuplicates: true,
+    }),
+  );
+
   return BUSINESSES.flatMap((b) => b.members.map((m) => m.email));
 }
 
@@ -174,6 +194,8 @@ async function main(): Promise<number> {
     console.log(`\n${SEED_MFA_EMAIL} has two-step login on. Add this key to an authenticator app: ${SEED_MFA_SECRET}`);
     console.log(`  (or as a QR code: ${otpauthUri(SEED_MFA_EMAIL, SEED_MFA_SECRET)})`);
     console.log("  It has no recovery codes; sign in with a code, then make some under account settings.");
+    console.log(`\nAdmin app (staff): ${SEED_STAFF_EMAIL}, same password. Authenticator key: ${SEED_STAFF_MFA_SECRET}`);
+    console.log(`  (or as a QR code: ${otpauthUri(SEED_STAFF_EMAIL, SEED_STAFF_MFA_SECRET)})`);
     return 0;
   } catch (err) {
     console.error(`db:seed failed: ${err instanceof Error ? err.message : String(err)}`);

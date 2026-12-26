@@ -87,7 +87,7 @@ Caddy (TLS, body size cap, security headers for static files)
  → response (camelCase JSON, never tenant internals or secrets)
 ```
 
-Platform routes (`/api/v1/platform/*`) use `platformSession` + `requirePlatformRole` instead of session/tenant, and reach tenant data only through `db.asPlatform(grant, …)` with an active support grant (D-012). Webhook routes (`/api/v1/hooks/*`) use no session: the integration's `publicKey` in the URL identifies the tenant and the signature proves the sender (docs/04 §5).
+Platform routes (`/api/v1/platform/*`) use `access.platform()` / `access.platformOrMfaPending()` (`requireStaff`, admin cookie and `platform_sessions` only) instead of session/tenant, behind `middleware/platform-guard.ts` (`X-Robots-Tag`, optional IP list) (D-030). Later steps add role checks. They reach tenant data only through `db.asPlatform(grant, …)` with an active support grant (D-012). Webhook routes (`/api/v1/hooks/*`) use no session: the integration's `publicKey` in the URL identifies the tenant and the signature proves the sender (docs/04 §5).
 
 ## 5. Database access
 - `lib/prisma.ts` creates one Prisma client with `@prisma/adapter-pg` (pool size from env).
@@ -110,7 +110,7 @@ BullMQ queues on Redis, consumed by `worker.ts`: `reminders` (repeatable every m
 - Dates always formatted in the business's timezone from `GET /me`.
 - API responses are never cached (`Cache-Control: no-store`, D-019); only hashed static assets are.
 - No `dangerouslySetInnerHTML`; no tokens in localStorage; CSP set by Caddy for the static files.
-- Admin app: separate build, separate cookie (`__Host-c72_admin_sid`), `noindex`, optional IP allow-list in Caddy.
+- Admin app: separate build, separate cookie (`__Host-c72_admin_sid`), `noindex`, optional IP allow-list in the API (`PLATFORM_IP_ALLOWLIST`, D-030).
 - Browsers: last 2 versions of Chrome, Edge, Safari, Firefox; Android Chrome, iOS Safari; width ≥ 360 px.
 
 ## 8. Environments

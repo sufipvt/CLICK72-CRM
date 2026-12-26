@@ -1,13 +1,16 @@
 model PlatformAdmin {
-  id           String    @id @db.Uuid
-  email        String    @unique @db.Citext
-  name         String
-  passwordHash String    @map("password_hash")
-  mfaSecret    String    @map("mfa_secret")
-  role         String
-  status       String    @default("active")
-  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  id               String    @id @db.Uuid
+  email            String    @unique @db.Citext
+  name             String
+  passwordHash     String    @map("password_hash")
+  mfaSecret        String    @map("mfa_secret")
+  role             String
+  status           String    @default("active")
+  lastLoginAt      DateTime? @map("last_login_at") @db.Timestamptz
+  failedLoginCount Int       @default(0) @map("failed_login_count")
+  lockedUntil      DateTime? @map("locked_until") @db.Timestamptz
+  mfaLastStep      BigInt?   @map("mfa_last_step")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
   sessions      PlatformSession[]
   supportGrants SupportGrant[]
@@ -29,6 +32,7 @@ model PlatformSession {
   ip                String?   @db.Inet
   userAgent         String?   @map("user_agent")
   mfaVerifiedAt     DateTime? @map("mfa_verified_at") @db.Timestamptz
+  mfaFailedCount    Int       @default(0) @map("mfa_failed_count")
 
   platformAdmin PlatformAdmin @relation(fields: [platformAdminId], references: [id], onDelete: Restrict)
 
@@ -77,7 +81,7 @@ model FeatureFlag {
 
 model PlatformAuditLog {
   id              String   @id @db.Uuid
-  platformAdminId String   @map("platform_admin_id") @db.Uuid
+  platformAdminId String?  @map("platform_admin_id") @db.Uuid
   action          String
   targetType      String   @map("target_type")
   targetId        String?  @map("target_id")
@@ -86,7 +90,7 @@ model PlatformAuditLog {
   requestId       String?  @map("request_id")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  platformAdmin PlatformAdmin @relation(fields: [platformAdminId], references: [id], onDelete: Restrict)
+  platformAdmin PlatformAdmin? @relation(fields: [platformAdminId], references: [id], onDelete: Restrict)
 
   @@map("platform_audit_logs")
 }

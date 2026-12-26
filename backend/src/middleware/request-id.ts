@@ -25,10 +25,22 @@ export type TenantAccess = {
   defaultCountry: string;
 };
 
+/** Set by `requireStaff` (middleware/platform-session.ts): a Click 72 staff member, never a customer user (D-030). */
+export type StaffContext = {
+  adminId: string;
+  sessionId: string;
+  email: string;
+  name: string;
+  role: string;
+  /** The code step is not done yet (only routes that allow it see this). */
+  mfaPending: boolean;
+};
+
 export type AppVariables = {
   requestId: string;
   auth?: AuthContext;
   tenant?: TenantAccess;
+  staff?: StaffContext;
 };
 
 const SAFE_REQUEST_ID = /^[A-Za-z0-9._-]{8,128}$/;

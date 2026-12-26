@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { config as loadDotenv } from "dotenv";
 import { z } from "zod";
+import { parseIpAllowlist } from "../lib/ip-allowlist";
 
 // Load backend/.env first, then root .env (no-op for keys already in process.env)
 loadDotenv({ path: resolve(import.meta.dir, "../../.env") });
@@ -28,6 +29,19 @@ const envSchema = z.object({
   MAX_BODY_BYTES: z.coerce.number().int().positive().default(1_048_576),
   // Proxies in front of the API that append to X-Forwarded-For (Caddy = 1). 0 = use the socket address (D-020).
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+
+  // Staff routes (/api/v1/platform/*) answer 404 to any other IP. Empty = off. A bad entry stops startup (D-030).
+  PLATFORM_IP_ALLOWLIST: z
+    .string()
+    .default("")
+    .transform((raw, ctx) => {
+      try {
+        return parseIpAllowlist(raw);
+      } catch (err) {
+        ctx.addIssue({ code: "custom", message: (err as Error).message });
+        return z.NEVER;
+      }
+    }),
 
   // Database URLs (c72_app primary; worker/platform optional in single-role setups)
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required (c72_app role)"),

@@ -12,6 +12,7 @@ const PASSWORD = "seed-test-password";
 const [tenantA, tenantB] = SEED_TENANT_IDS as [string, string];
 const TABLES = [
   "tenants",
+  "platform_admins",
   "users",
   "roles",
   "tenant_users",
@@ -61,6 +62,7 @@ describe("db:seed", () => {
     const first = await rowCounts();
     expect(first).toEqual({
       tenants: 2,
+      platform_admins: 1,
       users: 7,
       roles: 3,
       tenant_users: 7,
@@ -71,12 +73,15 @@ describe("db:seed", () => {
       tenant_counters: 2,
       leads: 0,
     });
+    const staffBefore = (await admin.query("SELECT * FROM platform_admins")).rows;
+    expect(staffBefore[0]).toMatchObject({ email: "staff@click72.test", role: "support", status: "active" });
     const usersBefore = (await admin.query("SELECT * FROM users ORDER BY id")).rows;
 
     await runSeed({ password: "a-different-password" });
     expect(await rowCounts()).toEqual(first);
     const usersAfter = (await admin.query("SELECT * FROM users ORDER BY id")).rows;
     expect(usersAfter).toEqual(usersBefore);
+    expect((await admin.query("SELECT * FROM platform_admins")).rows).toEqual(staffBefore);
     expect(await verifyPassword(PASSWORD, usersAfter[0].password_hash)).toBe(true);
   });
 
@@ -147,6 +152,15 @@ describe("db:seed guard", () => {
     expect(refusal("not a url")).toContain("not a valid URL");
     expect(refusal(undefined)).toContain("not set");
     expect(refusal("postgresql://u:p@localhost:5435/click72_dev", { NODE_ENV: "production" })).toContain("production");
+  });
+
+  test("checks DATABASE_URL_PLATFORM too, because the staff account is written through it", () => {
+    const refusal = (DATABASE_URL_PLATFORM: string) =>
+      seedRefusal({ DATABASE_URL: "postgresql://u:p@localhost:5435/click72", DATABASE_URL_PLATFORM });
+    expect(refusal("postgresql://u:p@localhost:5435/click72")).toBeNull();
+    expect(refusal("")).toBeNull();
+    expect(refusal("postgresql://u:p@db.example.com:5432/click72")).toContain("db.example.com");
+    expect(refusal("not a url")).toContain("DATABASE_URL_PLATFORM is not a valid URL");
   });
 
   test("needs a password of at least 10 characters", () => {

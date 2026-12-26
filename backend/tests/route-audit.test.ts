@@ -47,6 +47,34 @@ describe("route audit: every route is public() or protected (docs/04 §3)", () =
     expect(isTenantAccess("session+step-up")).toBe(false);
   });
 
+  test("the step 1.6 staff routes carry the platform markers, and step-up does not apply to them", () => {
+    const levels = documentedAccess(app);
+    expect(levels.get("POST /api/v1/platform/auth/login")).toBe("public");
+    expect(levels.get("POST /api/v1/platform/auth/mfa")).toBe("platform-or-mfa-pending");
+    expect(levels.get("POST /api/v1/platform/auth/logout")).toBe("platform-or-mfa-pending");
+    expect(levels.get("GET /api/v1/platform/me")).toBe("platform");
+    expect(isKnownAccess("platform+step-up")).toBe(false);
+  });
+
+  test("staff routes must use a platform marker, and only they may", () => {
+    const probe = new OpenAPIHono();
+    const route = (marker: Record<string, unknown>, path: string) =>
+      probe.openapi(createRoute({ ...marker, method: "post", path, responses: ok }), (c) => c.text(""));
+    route(access.public(), "/api/v1/platform/auth/login");
+    route(access.platform(), "/api/v1/platform/fine");
+    route(access.public(), "/api/v1/platform/open");
+    route(access.session(), "/api/v1/platform/customer");
+    route(access.platform(), "/api/v1/elsewhere");
+    route(access.platformOrMfaPending(), "/api/v1/t/{tenantId}/x");
+    expect(routeAccessProblems(probe)).toEqual([
+      "POST /api/v1/elsewhere is marked platform but is not under /api/v1/platform/",
+      "POST /api/v1/platform/customer is a staff route but is marked session (use access.platform())",
+      "POST /api/v1/platform/open is a staff route but is marked public (use access.platform())",
+      "POST /api/v1/t/{tenantId}/x is a business route but is marked platform-or-mfa-pending (use access.member() or access.permission())",
+      "POST /api/v1/t/{tenantId}/x is marked platform-or-mfa-pending but is not under /api/v1/platform/",
+    ]);
+  });
+
   test("an OpenAPI route without a marker makes the audit fail", () => {
     const probe = new OpenAPIHono();
     probe.openapi(createRoute({ ...access.public(), method: "get", path: "/fine", responses: ok }), (c) => c.text(""));

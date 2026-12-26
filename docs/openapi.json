@@ -1494,6 +1494,66 @@
         ],
         "type": "object"
       },
+      "StaffCodeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "example": "123456",
+            "pattern": "^\\d{6}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "StaffLoginResponse": {
+        "properties": {
+          "mfaRequired": {
+            "description": "Always true: every staff sign-in needs a code.",
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mfaRequired"
+        ],
+        "type": "object"
+      },
+      "StaffMe": {
+        "properties": {
+          "email": {
+            "example": "staff@click72.test",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "example": "Demo Staff",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "superadmin",
+              "support",
+              "billing_ops"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "name",
+          "role"
+        ],
+        "type": "object"
+      },
       "StepUpRequest": {
         "anyOf": [
           {
@@ -1661,9 +1721,9 @@
     }
   },
   "info": {
-    "description": "Click 72 CRM backend API.\n\nEvery operation carries `x-c72-access`: who may call it. public · session · session-or-mfa-pending ·\nmember (any active member of the business in {tenantId}) · permission:<key> (a member whose role has <key>).\nA `+step-up` suffix means the session must also have proved itself via POST /api/v1/me/step-up in the last\n5 minutes; otherwise 401 MFA_REQUIRED with fields[0].path = \"stepUp\".\n\nChangelog:\n- 0.6.0 (step 1.5): POST /api/v1/auth/mfa; PATCH /api/v1/me; POST /me/password, /me/step-up, /me/mfa/setup, /me/mfa/enable, /me/mfa/disable, /me/mfa/recovery-codes; GET /me/sessions, DELETE /me/sessions/{id}, POST /me/sessions/sign-out-others. Step-up on PATCH …/members/{id} and POST …/members/{id}/deactivate. New error code MFA_SETUP_REQUIRED (403) on business routes when the business requires two-step login.\n- 0.5.0 (step 1.4): GET …/members, GET/PATCH …/members/{id}, POST …/members/{id}/deactivate · /reactivate; GET/POST …/invitations, POST …/invitations/{id}/resend · /revoke; GET/POST …/teams, PATCH …/teams/{id}, PUT …/teams/{id}/members; GET …/roles; POST /api/v1/auth/invitations/lookup · /accept.\n- 0.4.0 (step 1.3): POST /api/v1/auth/register, /auth/verify-email, /auth/resend-verification, /auth/forgot-password, /auth/reset-password. Register, resend and forgot always answer 202 with the same body.\n- 0.3.0 (step 1.2): business access checks on /api/v1/t/{tenantId}/…; GET/PATCH /api/v1/t/{tenantId}; GET/POST /api/v1/t/{tenantId}/lost-reasons, PATCH …/lost-reasons/{id}; GET/POST …/lead-sources, PATCH …/lead-sources/{id}.\n- 0.2.0 (step 1.1): POST /api/v1/auth/login, POST /api/v1/auth/logout, GET /api/v1/me.\n- 0.1.0 (Phase 0): health/readiness probes and the error envelope.",
+    "description": "Click 72 CRM backend API.\n\nEvery operation carries `x-c72-access`: who may call it. public · session · session-or-mfa-pending ·\nmember (any active member of the business in {tenantId}) · permission:<key> (a member whose role has <key>) ·\nplatform (Click 72 staff, admin cookie, code step passed) · platform-or-mfa-pending (staff, also before the code).\nA `+step-up` suffix means the session must also have proved itself via POST /api/v1/me/step-up in the last\n5 minutes; otherwise 401 MFA_REQUIRED with fields[0].path = \"stepUp\".\n\nChangelog:\n- 0.7.0 (step 1.6): staff sign-in for the admin app: POST /api/v1/platform/auth/login, /platform/auth/mfa, /platform/auth/logout, GET /api/v1/platform/me. Own cookie; a customer session never works there, or the reverse.\n- 0.6.0 (step 1.5): POST /api/v1/auth/mfa; PATCH /api/v1/me; POST /me/password, /me/step-up, /me/mfa/setup, /me/mfa/enable, /me/mfa/disable, /me/mfa/recovery-codes; GET /me/sessions, DELETE /me/sessions/{id}, POST /me/sessions/sign-out-others. Step-up on PATCH …/members/{id} and POST …/members/{id}/deactivate. New error code MFA_SETUP_REQUIRED (403) on business routes when the business requires two-step login.\n- 0.5.0 (step 1.4): GET …/members, GET/PATCH …/members/{id}, POST …/members/{id}/deactivate · /reactivate; GET/POST …/invitations, POST …/invitations/{id}/resend · /revoke; GET/POST …/teams, PATCH …/teams/{id}, PUT …/teams/{id}/members; GET …/roles; POST /api/v1/auth/invitations/lookup · /accept.\n- 0.4.0 (step 1.3): POST /api/v1/auth/register, /auth/verify-email, /auth/resend-verification, /auth/forgot-password, /auth/reset-password. Register, resend and forgot always answer 202 with the same body.\n- 0.3.0 (step 1.2): business access checks on /api/v1/t/{tenantId}/…; GET/PATCH /api/v1/t/{tenantId}; GET/POST /api/v1/t/{tenantId}/lost-reasons, PATCH …/lost-reasons/{id}; GET/POST …/lead-sources, PATCH …/lead-sources/{id}.\n- 0.2.0 (step 1.1): POST /api/v1/auth/login, POST /api/v1/auth/logout, GET /api/v1/me.\n- 0.1.0 (Phase 0): health/readiness probes and the error envelope.",
     "title": "Click 72 CRM API",
-    "version": "0.6.0"
+    "version": "0.7.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -3414,6 +3474,340 @@
           "Me"
         ],
         "x-c72-access": "session"
+      }
+    },
+    "/api/v1/platform/auth/login": {
+      "post": {
+        "description": "Public: this is how a staff session starts. Sets the admin cookie (__Host-c72_admin_sid, never the customer one) with a session that only works for /platform/auth/mfa and logout, and ends after 10 minutes. Every failure gives the same 401 \"Email or password is incorrect.\". Limits: 30 attempts per IP and 5 failures per account+IP per 15 min → 429 RATE_LIMITED; 10 failures per account per hour lock it for 15 min → 429 ACCOUNT_LOCKED, shown only after the right password. Both carry Retry-After. With PLATFORM_IP_ALLOWLIST set, any other IP gets 404. Needs X-C72-Client: 1.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffLoginResponse"
+                }
+              }
+            },
+            "description": "The password is right; the code is next"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Payload too large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Staff sign-in, step 1: email and password",
+        "tags": [
+          "Platform"
+        ],
+        "x-c72-access": "public"
+      }
+    },
+    "/api/v1/platform/auth/logout": {
+      "post": {
+        "description": "Ends this session and clears the admin cookie. Also works before the code step, for Cancel on the code screen. With PLATFORM_IP_ALLOWLIST set, any other IP gets 404. Needs X-C72-Client: 1.",
+        "responses": {
+          "204": {
+            "description": "Signed out; the cookie is cleared"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Staff sign-out",
+        "tags": [
+          "Platform"
+        ],
+        "x-c72-access": "platform-or-mfa-pending"
+      }
+    },
+    "/api/v1/platform/auth/mfa": {
+      "post": {
+        "description": "Replaces the admin cookie; the session then lasts 30 minutes without activity and 12 hours at most. A wrong or already used code → 422 fields.code; the 5th ends the session → 401. Wrong codes count toward the account limits and lock (429). Already passed → 409. There are no recovery codes for staff. With PLATFORM_IP_ALLOWLIST set, any other IP gets 404. Needs X-C72-Client: 1.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Signed in; the cookie is replaced"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict or duplicate"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Payload too large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Staff sign-in, step 2: the authenticator code",
+        "tags": [
+          "Platform"
+        ],
+        "x-c72-access": "platform-or-mfa-pending"
+      }
+    },
+    "/api/v1/platform/me": {
+      "get": {
+        "description": "No staff session → 401 UNAUTHENTICATED; the code step not done → 401 MFA_REQUIRED. With PLATFORM_IP_ALLOWLIST set, any other IP gets 404.",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffMe"
+                }
+              }
+            },
+            "description": "The staff member"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "The signed-in staff member",
+        "tags": [
+          "Platform"
+        ],
+        "x-c72-access": "platform"
       }
     },
     "/api/v1/t/{tenantId}": {

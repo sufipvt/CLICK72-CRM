@@ -30,7 +30,7 @@ BP §8 is mandatory: *security is part of development, not something added after
 ### 2.2 Sessions (opaque, server-side — D-008)
 - 32 random bytes → base64url token in cookie; Postgres `sessions` stores only `HMAC-SHA256(SESSION_PEPPER, token)`, so a leaked sessions table can't be replayed. Stored in Postgres, not Redis, so a Redis restart logs no one out.
 - Cookie `__Host-c72_sid`: `HttpOnly; Secure; SameSite=Lax; Path=/` (no Domain → host-only). Admin app: `__Host-c72_admin_sid`.
-- Idle timeout 12 h (sliding, `last_seen_at` updated at most once per 5 min), absolute 7 days. Admin app: idle 30 min, absolute 12 h.
+- Idle timeout 12 h (sliding, `last_seen_at` updated at most once per 5 min), absolute 7 days. Admin app: idle 30 min (written at most once per minute), absolute 12 h, and only 10 min until the code is entered (D-030).
 - Session token rotated on login, the sign-in code (`/auth/mfa`), step-up, MFA turned on and password change (step 1.5: a new token on the same session row, so the sessions list keeps its id; the old token stops working at once, D-029). Switching business needs no new session — the business is in the URL (D-005). A login on a browser that still holds a live cookie revokes that session first (`revoke_reason = 'replaced_by_login'`).
 - `requireAuth` (`middleware/session.ts`) answers 401 `UNAUTHENTICATED` for a missing, unknown, revoked or expired session, or a user whose status is not `active`. A user with MFA on whose session has no `mfa_verified_at` gets 401 `MFA_REQUIRED` everywhere except logout (so the code screen can offer Cancel) and `/auth/mfa`.
 - Profile → *Active sessions* list with "sign out other devices".
@@ -94,7 +94,7 @@ Every protected operation answers BP's five questions, in this order, **server-s
 | 5 | May access this record? | `<Module>Policy` in the service (`scope()` for lists, `assertCan()` for single records) + RLS underneath |
 
 Rules:
-- **Deny by default.** A route registered without `requirePermission(...)` or an explicit `public()` marker fails the route-audit test (`backend/tests/route-audit.test.ts`). Routes spread a marker from `middleware/access.ts` into `createRoute`: `access.public()`, `access.session()`, `access.sessionOrMfaPending()`, and for business routes `access.member()` (any active member) or `access.permission(key)` (member whose role has `key`). Routes under `/api/v1/t/{tenantId}` must use `member`/`permission`, and no other route may (D-026). The marker is written into the OpenAPI document as `x-c72-access` and carries the middleware that enforces it. The test fails for any OpenAPI operation without a known marker, and for any route in `app.routes` that is not in the OpenAPI document (only `GET /openapi` is allowed). A second test calls every non-public route without a cookie and expects 401.
+- **Deny by default.** A route registered without `requirePermission(...)` or an explicit `public()` marker fails the route-audit test (`backend/tests/route-audit.test.ts`). Routes spread a marker from `middleware/access.ts` into `createRoute`: `access.public()`, `access.session()`, `access.sessionOrMfaPending()`, and for business routes `access.member()` (any active member) or `access.permission(key)` (member whose role has `key`). Routes under `/api/v1/t/{tenantId}` must use `member`/`permission`, and no other route may (D-026). Staff routes under `/api/v1/platform/` must use `access.platform()` or `access.platformOrMfaPending()` (login: `public`), and no other route may (D-030). The marker is written into the OpenAPI document as `x-c72-access` and carries the middleware that enforces it. The test fails for any OpenAPI operation without a known marker, and for any route in `app.routes` that is not in the OpenAPI document (only `GET /openapi` is allowed). A second test calls every non-public route without a cookie and expects 401.
 - Out-of-scope / cross-tenant ids → **404**, not 403.
 - **Business status, checked by `requireTenant` on every request (D-026):**
 
@@ -132,6 +132,16 @@ Built in step 1.2 as `backend/tests/tenant-isolation.test.ts` (D-026): fixtures 
 - Support access flow: admin requests grant (reason, scope, ≤ 24 h) → tenant owner approves in-app (or, for incidents, a `superadmin` self-approves with mandatory reason and the owner is notified immediately) → while active, admin can open the tenant read-only (or read-write if scoped) → every request audited in tenant `audit_logs` (`actor_type='platform_support'`) and `platform_audit_logs` → auto-expiry.
 - Tenant owners can see all support access to their account in *Settings → Security*.
 - Admin app hardening: MFA mandatory, short sessions, optional IP allow-list, `X-Robots-Tag: noindex`, separate cookie, separate rate limits, no self-registration (admins created by CLI with two-person rule).
+
+**How sign-in is built (step 1.6, D-030).** `modules/platform-auth/`, all in `db.asPlatform`.
+- **Two steps, always.** Password → a session that only opens the code step and logout, for 10 minutes. Code (±1 step, replay refused by `platform_admins.mfa_last_step`) → new token on the same row, 30 min idle, 12 h from login.
+- **Limits** are the §2.3 numbers with their own Redis keys (`rl:platform-login:`); the account lock is 15 minutes and sends no email. Only a right code clears the counters. The hourly failure count outlives the lock, so until that hour ends one more failure locks again.
+- **5 wrong codes** end the session. The try is counted before its result is used, so parallel guesses don't get extra tries.
+- **No recovery codes.** Someone who loses their phone is reset by another super admin on the command line (command not built yet).
+- **Separation.** Staff routes read only the admin cookie and `platform_sessions`; customer routes only theirs. The route audit requires a platform marker on every `/api/v1/platform/*` route except login, and allows it nowhere else.
+- **IP list.** With `PLATFORM_IP_ALLOWLIST` (IPs/CIDRs) set, other addresses get 404 on every staff route. Behind Caddy it needs `TRUST_PROXY_HOPS=1`.
+- **Origin.** `APP_ORIGINS` must include the admin app's origin, or the CSRF check refuses every staff login with 403.
+- **Audit** (`platform_audit_logs`): `platform_auth.login` · `.login_failed` · `.mfa_verified` · `.mfa_failed` · `.locked` · `.logout`; failures carry the email's hash and a reason.
 
 ## 5. Webhooks & integrations (BP §8.4, §8.5, M9)
 
