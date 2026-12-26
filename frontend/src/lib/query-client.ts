@@ -1,17 +1,19 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
+import { apiClient, configureCookieSwapRetry } from "@/api/client";
+import { unwrap } from "@/api/unwrap";
 import { buildLoginRedirectUrl } from "@/features/auth/next-path";
 import { ApiHttpError } from "@/lib/api-error";
 
 let sessionWasActive = false;
 let intentionalLogout = false;
+let sessionEndedNotice = false;
+
 let sessionEndedListener: ((loginUrl: string) => void) | null = null;
 let tenantSuspendedListener: ((message: string) => void) | null = null;
 let tenantReadOnlyListener: ((message: string) => void) | null = null;
+let mfaSetupRequiredListener: ((message: string) => void) | null = null;
 
-// Set when a signed-in session ends on its own (expired, signed out in another tab), so the
-// login page can say why. A flag, not router state: RequireTenantAccess's <Navigate> to the
-// same login URL can win the race and would drop the state.
-let sessionEndedNotice = false;
+let inFlightSessionCheck: Promise<boolean> | null = null;
 
 export function markSessionActive(): void {
   sessionWasActive = true;
@@ -67,6 +69,48 @@ export function registerTenantReadOnlyHandler(listener: (message: string) => voi
   };
 }
 
+export function registerMfaSetupRequiredHandler(listener: (message: string) => void): () => void {
+  mfaSetupRequiredListener = listener;
+  return () => {
+    if (mfaSetupRequiredListener === listener) {
+      mfaSetupRequiredListener = null;
+    }
+  };
+}
+
+async function verifySessionWithMe(): Promise<boolean> {
+  if (inFlightSessionCheck) {
+    return inFlightSessionCheck;
+  }
+  inFlightSessionCheck = (async () => {
+    try {
+      const data = unwrap(await apiClient.GET("/api/v1/me"));
+      markSessionActive();
+      queryClient.setQueryData(["me"], data);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      inFlightSessionCheck = null;
+    }
+  })();
+  return inFlightSessionCheck;
+}
+
+configureCookieSwapRetry({
+  verifySession: verifySessionWithMe,
+  isSessionActive: () => sessionWasActive,
+});
+
+function triggerSessionEnded(): void {
+  sessionWasActive = false;
+  sessionEndedNotice = true;
+  queryClient.clear();
+
+  const loginUrl = buildLoginRedirectUrl(window.location.pathname, window.location.search);
+  sessionEndedListener?.(loginUrl);
+}
+
 function handleGlobalAuthError(error: unknown, skipGlobalAuthError?: boolean): void {
   if (!(error instanceof ApiHttpError)) return;
 
@@ -81,16 +125,26 @@ function handleGlobalAuthError(error: unknown, skipGlobalAuthError?: boolean): v
     return;
   }
 
+  if (error.status === 403 && error.parsed.code === "MFA_SETUP_REQUIRED") {
+    mfaSetupRequiredListener?.(error.parsed.message);
+    return;
+  }
+
+  if (error.status === 401 && error.parsed.code === "MFA_REQUIRED") {
+    // Step-up errors (fields[0].path === "stepUp") are handled inline by withStepUp.
+    if (error.parsed.fieldList[0]?.path === "stepUp") {
+      return;
+    }
+    // Missing second factor: refresh /me so route guards send the caller to the code screen.
+    void queryClient.invalidateQueries({ queryKey: ["me"] });
+    return;
+  }
+
   if (skipGlobalAuthError) return;
   if (error.status !== 401 || error.parsed.code !== "UNAUTHENTICATED") return;
   if (!sessionWasActive) return;
 
-  sessionWasActive = false;
-  sessionEndedNotice = true;
-  queryClient.clear();
-
-  const loginUrl = buildLoginRedirectUrl(window.location.pathname, window.location.search);
-  sessionEndedListener?.(loginUrl);
+  triggerSessionEnded();
 }
 
 function extractStatus(error: unknown): number | undefined {

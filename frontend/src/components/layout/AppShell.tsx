@@ -28,14 +28,15 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { UnverifiedEmailBanner } from "@/features/auth/account-ui";
+import { LowRecoveryCodesBanner, UnverifiedEmailBanner } from "@/features/auth/account-ui";
 import { useLogoutMutation } from "@/features/auth/use-auth";
 import { useCan, useCurrentMembership } from "@/features/auth/use-can";
 import { useMe } from "@/features/auth/use-me";
+import { MfaSetupRequiredBlock } from "@/features/tenant/MfaSetupRequiredBlock";
 import { SuspendedBlock } from "@/features/tenant/SuspendedBlock";
 import { TenantReadOnlyContext, useTenantProfile } from "@/features/tenant/tenant-api";
 import { ApiHttpError } from "@/lib/api-error";
-import { registerTenantSuspendedHandler } from "@/lib/query-client";
+import { registerMfaSetupRequiredHandler, registerTenantSuspendedHandler } from "@/lib/query-client";
 import { cn } from "@/lib/utils";
 import { StatusPage } from "@/pages/system/StatusPage";
 
@@ -73,6 +74,11 @@ export function AppShell() {
   const location = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
   const [suspendedState, setSuspendedState] = useState<{ tenantId: string; message: string } | null>(null);
+  const [mfaSetupRequiredTenantId, setMfaSetupRequiredTenantId] = useState<string | null>(null);
+  const [dismissedRecoveryBanner, setDismissedRecoveryBanner] = useState(false);
+
+  const stateRecoveryLeft = (location.state as { recoveryCodesLeft?: unknown } | null)?.recoveryCodesLeft;
+  const recoveryCodesLeft = typeof stateRecoveryLeft === "number" && stateRecoveryLeft <= 3 ? stateRecoveryLeft : null;
 
   const { user, memberships } = useMe();
   const currentMembership = useCurrentMembership();
@@ -84,6 +90,18 @@ export function AppShell() {
       setSuspendedState({ tenantId, message });
     });
   }, [tenantId]);
+
+  useEffect(() => {
+    return registerMfaSetupRequiredHandler(() => {
+      setMfaSetupRequiredTenantId(tenantId);
+    });
+  }, [tenantId]);
+
+  useEffect(() => {
+    if (user?.mfaEnabled) {
+      setMfaSetupRequiredTenantId(null);
+    }
+  }, [user?.mfaEnabled]);
 
   const canViewUsers = useCan("user.view");
   const canViewReports = useCan("report.view");
@@ -104,6 +122,21 @@ export function AppShell() {
           ? tenantError.parsed.message
           : "This business account has been suspended.";
     return <SuspendedBlock message={message} />;
+  }
+
+  const isProfileRoute = location.pathname === `/t/${tenantId}/profile`;
+  const isMfaSetupRequired =
+    !isProfileRoute &&
+    !user?.mfaEnabled &&
+    (mfaSetupRequiredTenantId === tenantId ||
+      (tenantError instanceof ApiHttpError &&
+        tenantError.status === 403 &&
+        tenantError.parsed.code === "MFA_SETUP_REQUIRED"));
+
+  if (isMfaSetupRequired) {
+    return (
+      <MfaSetupRequiredBlock tenantId={tenantId} businessName={currentMembership?.tenantName ?? "This business"} />
+    );
   }
 
   if (tenantError instanceof ApiHttpError && tenantError.status === 404) {
@@ -310,6 +343,14 @@ export function AppShell() {
           ) : null}
 
           {user && !user.emailVerified ? <UnverifiedEmailBanner email={user.email} /> : null}
+
+          {recoveryCodesLeft !== null && !dismissedRecoveryBanner ? (
+            <LowRecoveryCodesBanner
+              tenantId={tenantId}
+              codesLeft={recoveryCodesLeft}
+              onDismiss={() => setDismissedRecoveryBanner(true)}
+            />
+          ) : null}
 
           <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 p-4 pb-24 focus:outline-none md:p-6 md:pb-8">
             <Outlet />

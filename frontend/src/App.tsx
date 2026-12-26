@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { RouterProvider } from "react-router";
 import { showToast, Toaster } from "@/components/ui/toast";
+import { StepUpProvider } from "@/features/auth/StepUpContext";
 import { AUTH_BROADCAST_CHANNEL } from "@/features/auth/use-auth";
 import { ME_QUERY_KEY } from "@/features/auth/use-me";
 import { queryClient, registerSessionEndedHandler, registerTenantReadOnlyHandler } from "@/lib/query-client";
@@ -36,8 +37,10 @@ export function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-      <Toaster />
+      <StepUpProvider>
+        <RouterProvider router={router} />
+        <Toaster />
+      </StepUpProvider>
     </QueryClientProvider>
   );
 }

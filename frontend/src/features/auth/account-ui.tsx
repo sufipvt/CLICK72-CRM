@@ -3,7 +3,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ControllerRenderProps, FieldPath, FieldValues } from "react-hook-form";
 import { useForm } from "react-hook-form";
-import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -321,6 +321,40 @@ export function UnverifiedEmailBanner({ email }: { email: string }) {
           {errorMessage.requestId ? ` (Request ID: ${errorMessage.requestId})` : ""}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+export function LowRecoveryCodesBanner({
+  tenantId,
+  codesLeft,
+  onDismiss,
+}: {
+  tenantId: string;
+  codesLeft: number;
+  onDismiss: () => void;
+}) {
+  return (
+    <div
+      role="status"
+      className="border-b border-warning/30 bg-warning/10 px-4 py-2 text-xs font-medium text-ink sm:text-sm"
+    >
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-center">
+        <span>
+          {codesLeft === 1
+            ? "You have 1 recovery code left. Make new ones in Account settings."
+            : `You have ${codesLeft} recovery codes left. Make new ones in Account settings.`}
+        </span>
+        <Link
+          to={`/t/${tenantId}/profile?section=two-step`}
+          className="underline font-semibold text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-sm"
+        >
+          Account settings
+        </Link>
+        <Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={onDismiss}>
+          Dismiss
+        </Button>
+      </div>
     </div>
   );
 }

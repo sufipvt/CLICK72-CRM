@@ -83,13 +83,3 @@ export function NotificationsPage() {
     />
   );
 }
-
-export function ProfilePage() {
-  return (
-    <PlaceholderCard
-      title="Profile"
-      section="Account"
-      description="Personal details, password change, MFA setup, and active sessions placeholder."
-    />
-  );
-}
