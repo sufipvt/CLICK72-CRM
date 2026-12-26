@@ -86,8 +86,9 @@ Read and written only through `db.asIdentity` (`c72_app`, no tenant). `revoke_re
 Reset tokens: 30 min, single use; verification: 24 h. Creating a new token invalidates previous unused ones (sets their `used_at`). `token_hash` is the same peppered HMAC as session tokens; the raw token is only in the emailed link. `sent_at` (step 1.3, D-027) is set by the `auth-email` worker once the provider accepted the email, so running the same job twice sends one email. No tenant, no RLS: read through `db.asIdentity` (routes) and `db.asWorkerGlobal` (worker).
 
 **`platform_admins`** — Click 72 staff; separate from `users` on purpose
-| id · email citext UNIQUE · name · password_hash · mfa_secret 🔒 (**required**) · role CHECK IN ('superadmin','support','billing_ops') · status · last_login_at · created_at |
-Own `platform_sessions` table (same shape as `sessions`).
+| id · email citext UNIQUE · name · password_hash · mfa_secret 🔒 (**required**) · role CHECK IN ('superadmin','support','billing_ops') · status · last_login_at · failed_login_count int DEFAULT 0 · locked_until · mfa_last_step bigint (last accepted TOTP time step) · created_at |
+`failed_login_count` and `locked_until` work as on `users`, with a 15-minute lock (step 1.6, D-030).
+Own `platform_sessions` table: like `sessions` (with `mfa_failed_count`), without `step_up_at`. While `mfa_verified_at` is NULL, `absolute_expires_at` is login + 10 min; the code step sets it to login + 12 h. `revoke_reason`: `logout` · `replaced_by_login` · `mfa_failures`. Both tables are used only through `db.asPlatform`.
 
 **`plans`** — id · code UNIQUE ('starter','growth','pro') · name · price_monthly_paise · price_yearly_paise · razorpay_plan_id_monthly/yearly · limits jsonb (`max_users`, `max_integrations`, `max_leads_per_month`, `features[]`) · is_public · created_at.
 
@@ -95,7 +96,7 @@ Own `platform_sessions` table (same shape as `sessions`).
 | id · tenant_id · platform_admin_id · reason text NOT NULL · scope CHECK IN ('read','read_write') · requested_at · approved_by_user_id (tenant owner) NULL · approved_at · expires_at (≤ 24 h) · revoked_at |
 Every request made under a grant writes `audit_logs` with `actor_type='platform_support'`.
 
-**`platform_audit_logs`** — Super Admin actions (append-only): id · platform_admin_id · action · target_type · target_id · metadata jsonb · ip · request_id · created_at.
+**`platform_audit_logs`** — Super Admin actions (append-only): id · platform_admin_id (NULL only for a failed login with an email no staff member has, step 1.6) · action · target_type · target_id · metadata jsonb · ip · request_id · created_at.
 
 ### 3.2 Membership & permissions (tenant-scoped, RLS)
 

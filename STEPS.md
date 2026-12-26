@@ -19,8 +19,9 @@ One step = one branch = one pull request (AGENTS.md, D-022). Backend steps come 
 | 1.4 | Invites, members, roles, teams, deactivate/reactivate | backend developer | backend, shared, docs, root | 1.3 | Done | #16 |
 | 1.4f | Team screens and accept-invite page (handoff `docs/handoff/1.4-team.md`) | frontend developer | frontend | 1.4, 1.3f | Done | #17 |
 | 1.5 | MFA (setup, login code, recovery codes, step-up), password change, sessions list | backend developer | backend, shared, docs, root | 1.4 | Done | #18 |
-| 1.5f | Security screens: two-step login, step-up, password, sessions (handoff `docs/handoff/1.5-security.md`) | frontend developer | frontend | 1.5, 1.4f | In review | – |
-| 1.6 | Staff (admin app) login with mandatory MFA | backend developer | backend | 1.5 | Not started | – |
+| 1.5f | Security screens: two-step login, step-up, password, sessions (handoff `docs/handoff/1.5-security.md`) | frontend developer | frontend | 1.5, 1.4f | Done | #19 |
+| 1.6 | Staff (admin app) login with mandatory MFA | backend developer | backend, shared, docs, root | 1.5 | In review | – |
+| 1.6f | Admin app sign-in and code screens (handoff `docs/handoff/1.6-staff-login.md`) | frontend developer | admin | 1.6 | Not started | – |
 
 **Who does what:** the frontend developer builds the frontend steps (`frontend/`, `admin/`). The backend developer builds the backend steps and reviews every pull request.
 

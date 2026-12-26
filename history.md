@@ -118,6 +118,20 @@ Format: **ID — decision.** *Why.* Status (`Proposed` = our choice, owner may o
   - **Rotation in place.** `rotateSessionToken` writes a new `token_hash` on the same row: at `/auth/mfa`, step-up, MFA enable and password change. The id stays, so the sessions list still knows which one is `current`; the old token stops working at once.
   - **Sessions list** shows live sessions with a coarse IP (`203.0.113.x`, IPv6 first three groups). Ending one checks ownership; another user's id → 404. Password change ends the other sessions and emails a notice (new job kind `notice`, like `signup_exists`, no `sent_at`).
 
+### Staff sign-in (2026-12-26)
+- **D-030 — Staff sign in with a password and a code every time, on their own tables, cookie, limits and route markers; short sessions; no recovery codes and no lock email yet; optional IP list.** *Proposed (backend developer, step 1.6).*
+  - **Separate cookie and table.** `requireStaff` reads only `__Host-c72_admin_sid` and `platform_sessions`; `requireAuth` only `__Host-c72_sid` and `sessions`. A token is never looked up in the other table, so a session can't be swapped even by moving the value to the other cookie. All of it runs in `db.asPlatform`; no tenant table is read. `c72_platform` already had the grants.
+  - **Marker split.** `access.platform()` and `access.platformOrMfaPending()` are required on every `/api/v1/platform/*` route except login and allowed nowhere else; the route audit checks both ways.
+  - **A code every login.** No "remember this device". `mfa_last_step` refuses replay as in D-029. Each try is counted before its result is used, so parallel guesses on one session get 5 tries in total.
+  - **No recovery codes.** They would be a second password for the most powerful accounts. Someone who loses their phone is reset by another super admin with the CLI, in a later step.
+  - **Session lengths.** 10 minutes to enter the code (stored as `absolute_expires_at`, so activity can't stretch it), then 30 min idle, written at most once a minute, and 12 h counted from the login. Constants, not env values: nobody should lengthen them by accident.
+  - **Limits and lock.** The customer numbers (docs/04 §2.3) under their own Redis prefix. The lock is 15 minutes, answered as 429 `ACCOUNT_LOCKED` like for customers. The hourly count outlives it, so until that hour ends one more failure locks again; a right code clears it. No 600 ms floor: customer login has none, and the dummy hash covers unknown emails.
+  - **No lock email.** Staff have no reset-password flow, so there is no link to send; the lock just runs out.
+  - **Audit actor may be NULL.** `platform_audit_logs.platform_admin_id` lost its NOT NULL, so a failed login with an email no staff member has is recorded too (email hash only).
+  - **IP list.** `PLATFORM_IP_ALLOWLIST` (IPs/CIDRs, empty = off) is checked in the API with `clientIp(c)`, before the rate limit; others get the 404 of an unknown path. A bad entry stops startup, so a typo never leaves it off. Behind Caddy it needs `TRUST_PROXY_HOPS=1`, or everyone gets 404.
+  - **Origin.** `APP_ORIGINS` must include the admin app's origin (`https://admin.click72.com`, locally `http://localhost:5174`), or the CSRF check (D-021) answers every staff login with 403.
+  - **Seed.** `staff@click72.test` has a public key, so the seed guard now also checks `DATABASE_URL_PLATFORM`, the connection it is written through.
+
 ### Earlier ideas that were replaced (kept for the record)
 - pg-boss queue → D-003. NestJS → D-002. Next.js with rewrites → D-011 + Caddy (D-008). RFC 9457 errors → D-007. Session-held active tenant → D-005. Separate ADR files → this log.
 
@@ -154,6 +168,11 @@ Format: **ID — decision.** *Why.* Status (`Proposed` = our choice, owner may o
 | §12 | Hosting: AWS or another approved provider | VPS with Docker Compose first | Cost (BP §22 ₹2,100–5,000/month) and team experience | Q-01 |
 
 ## Session notes
+### 2026-12-26 (step 1.6)
+- Staff sign-in, code step, logout and `GET /platform/me` (D-030). `API_VERSION` 0.7.0. Migration `20261226090000_staff_login`. Handoff for the frontend: `docs/handoff/1.6-staff-login.md`.
+- `db:seed` adds `staff@click72.test` and prints its authenticator key. Test helpers: `tests/helpers/platform.ts`.
+- The finished frontend prompts 1.3f, 1.4f and 1.5f are now in `docs/prompts/`.
+
 ### 2026-12-25 (step 1.5)
 - Two-step login, step-up, password change, sessions list, `PATCH /me` (D-029). `API_VERSION` 0.6.0. Migration `20261225090000_mfa_step_up`. Handoff for the frontend: `docs/handoff/1.5-security.md`.
 - The seed adds `mfa@demo.click72.test` (Demo salesperson, no team) with two-step login on; `db:seed` prints its fixed key. Member lists in tests now count five Demo members.

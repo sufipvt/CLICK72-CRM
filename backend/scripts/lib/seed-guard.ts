@@ -14,11 +14,19 @@ export function seedRefusal(env: RawEnv): string | null {
     return "DATABASE_URL is not set.";
   }
 
+  // The staff account goes through DATABASE_URL_PLATFORM (it falls back to DATABASE_URL), so both must be local.
+  return (
+    urlRefusal(env, "DATABASE_URL", env.DATABASE_URL) ??
+    (env.DATABASE_URL_PLATFORM ? urlRefusal(env, "DATABASE_URL_PLATFORM", env.DATABASE_URL_PLATFORM) : null)
+  );
+}
+
+function urlRefusal(env: RawEnv, label: string, rawUrl: string): string | null {
   let url: URL;
   try {
-    url = new URL(env.DATABASE_URL);
+    url = new URL(rawUrl);
   } catch {
-    return "DATABASE_URL is not a valid URL.";
+    return `${label} is not a valid URL.`;
   }
 
   const dbName = decodeURIComponent(url.pathname.replace(/^\//, ""));

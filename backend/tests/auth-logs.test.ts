@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Client } from "pg";
-import { SEED_MFA_EMAIL, SEED_MFA_SECRET } from "../scripts/seed";
+import { SEED_MFA_EMAIL, SEED_MFA_SECRET, SEED_STAFF_EMAIL, SEED_STAFF_MFA_SECRET } from "../scripts/seed";
 import { getSessionCookieName } from "../src/lib/cookies";
 import { call, callJson, DEMO_OWNER, freshSeed, login, SEED_PASSWORD, sessionTokenFrom, totpNow } from "./helpers/auth";
 import { captureLogs } from "./helpers/capture-logs";
+import { staffCall, staffLogin, staffTokenFrom } from "./helpers/platform";
 import { connectAdminClient, resetTestTables } from "./helpers/test-db";
 
 let admin: Client;
@@ -91,6 +92,37 @@ describe("logs during two-step login, step-up and password change (step 1.5)", (
     const all = lines.join("\n");
     expect(seen.length).toBeGreaterThan(20);
     for (const secret of [...seen, SEED_MFA_SECRET, SEED_PASSWORD, "a-wrong-password-123", "another long passphrase"]) {
+      expect(all).not.toContain(secret);
+    }
+  });
+});
+
+describe("logs during staff sign-in (step 1.6)", () => {
+  test("hold no password, code, token, cookie or email", async () => {
+    const seen: string[] = [];
+    const lines = await captureLogs(async () => {
+      await staffLogin(SEED_STAFF_EMAIL, "a-wrong-password-123");
+      await staffLogin("nobody@click72.test", "a-wrong-password-123");
+      const pending = (await staffLogin()).token as string;
+      await staffCall("POST", "/auth/mfa", { cookie: pending, body: { code: "000000" } });
+      const code = totpNow(SEED_STAFF_MFA_SECRET);
+      const ok = await staffCall("POST", "/auth/mfa", { cookie: pending, body: { code } });
+      const token = staffTokenFrom(ok) as string;
+      expect((await staffCall("GET", "/me", { cookie: token })).status).toBe(200);
+      await staffCall("POST", "/auth/logout", { cookie: token });
+      seen.push(pending, token, `"${code}"`);
+    });
+
+    expect(lines.filter((l) => l.includes('"HTTP request"')).length).toBe(7);
+    const all = lines.join("\n");
+    for (const secret of [
+      ...seen,
+      SEED_PASSWORD,
+      "a-wrong-password-123",
+      "click72.test",
+      SEED_STAFF_MFA_SECRET,
+      getSessionCookieName("admin"),
+    ]) {
       expect(all).not.toContain(secret);
     }
   });
