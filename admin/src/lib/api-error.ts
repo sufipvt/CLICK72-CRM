@@ -19,6 +19,7 @@ export interface ParsedApiError {
   fieldList: ApiErrorField[];
   requestId?: string;
   status?: number;
+  retryAfterSeconds?: number;
 }
 
 const DEFAULT_ERROR_MESSAGE = "Something went wrong. Please try again.";
@@ -27,8 +28,8 @@ export class ApiHttpError extends Error {
   readonly status: number;
   readonly parsed: ParsedApiError;
 
-  constructor(status: number, body: unknown) {
-    const parsed = parseApiError(body, status);
+  constructor(status: number, body: unknown, retryAfterSeconds?: number) {
+    const parsed = parseApiError(body, status, retryAfterSeconds);
     super(parsed.message);
     this.name = "ApiHttpError";
     this.status = status;
@@ -36,7 +37,7 @@ export class ApiHttpError extends Error {
   }
 }
 
-export function parseApiError(input: unknown, status?: number): ParsedApiError {
+export function parseApiError(input: unknown, status?: number, retryAfterSeconds?: number): ParsedApiError {
   if (input instanceof ApiHttpError) {
     return input.parsed;
   }
@@ -79,6 +80,7 @@ export function parseApiError(input: unknown, status?: number): ParsedApiError {
         fieldList,
         requestId: typeof raw.requestId === "string" ? raw.requestId : undefined,
         status,
+        retryAfterSeconds,
       };
     }
   }
@@ -88,5 +90,6 @@ export function parseApiError(input: unknown, status?: number): ParsedApiError {
     fields: {},
     fieldList: [],
     status,
+    retryAfterSeconds,
   };
 }

@@ -5,24 +5,19 @@ import {
   Flag,
   KeyRound,
   LayoutDashboard,
+  LogOut,
   Megaphone,
   Menu,
   ScrollText,
   ShieldAlert,
 } from "lucide-react";
 import { useState } from "react";
-import { Link, NavLink, Outlet } from "react-router";
+import { NavLink, Outlet } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { usePlatformLogoutMutation } from "@/features/auth/use-platform-auth";
+import { type StaffRole, usePlatformMe } from "@/features/auth/use-platform-me";
 import { cn } from "@/lib/utils";
 
 interface AdminNavItem {
@@ -41,6 +36,12 @@ const ADMIN_NAV: AdminNavItem[] = [
   { label: "Feature Flags", to: "/feature-flags", icon: Flag },
   { label: "Audit Log", to: "/audit-log", icon: ScrollText },
 ];
+
+const ROLE_LABELS: Record<StaffRole, string> = {
+  superadmin: "Super admin",
+  support: "Support",
+  billing_ops: "Billing",
+};
 
 function AdminNavLinks({ onNavigate }: { onNavigate?: () => void }) {
   return (
@@ -72,6 +73,10 @@ function AdminNavLinks({ onNavigate }: { onNavigate?: () => void }) {
 
 export function AdminShell() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { staff } = usePlatformMe();
+  const logoutMutation = usePlatformLogoutMutation();
+
+  const roleLabel = staff ? ROLE_LABELS[staff.role] : "Staff";
 
   return (
     <div className="min-h-screen bg-surface-muted text-ink flex flex-col md:flex-row">
@@ -106,7 +111,7 @@ export function AdminShell() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-border bg-surface px-3 sm:px-4 md:px-6">
+        <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-2 border-b border-border bg-surface px-3 py-2 sm:px-4 md:px-6">
           <div className="flex min-w-0 items-center gap-2">
             <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
               <SheetTrigger asChild>
@@ -114,7 +119,7 @@ export function AdminShell() {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="md:hidden"
+                  className="md:hidden shrink-0"
                   aria-label="Open navigation menu"
                 >
                   <Menu className="h-5 w-5" aria-hidden="true" />
@@ -129,29 +134,36 @@ export function AdminShell() {
               </SheetContent>
             </Sheet>
 
-            <span className="truncate text-sm font-semibold text-ink md:hidden">Click 72 Admin</span>
+            <span className="hidden truncate text-sm font-semibold text-ink sm:inline md:hidden">Click 72 Admin</span>
             <Badge variant="outline" className="hidden md:inline-flex">
               Internal Staff Console
             </Badge>
           </div>
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" className="min-h-11 px-3 text-xs sm:text-sm">
-                Staff account
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel>Platform Staff (placeholder)</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem asChild>
-                <Link to="/overview">Overview</Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link to="/login">Sign out</Link>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <div className="flex min-w-0 items-center gap-2">
+            {staff ? (
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="truncate text-xs font-medium text-ink sm:text-sm max-w-28 sm:max-w-48">
+                  {staff.name}
+                </span>
+                <Badge variant="secondary" className="shrink-0">
+                  {roleLabel}
+                </Badge>
+              </div>
+            ) : null}
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-11 shrink-0 gap-1.5 px-2.5 sm:px-3"
+              disabled={logoutMutation.isPending}
+              onClick={() => logoutMutation.mutate()}
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              <span>{logoutMutation.isPending ? "Signing out…" : "Sign out"}</span>
+            </Button>
+          </div>
         </header>
 
         <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 p-4 focus:outline-none md:p-6">
