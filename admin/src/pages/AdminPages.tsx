@@ -4,32 +4,7 @@ import { EmptyState } from "@/components/states/EmptyState";
 import { ErrorState } from "@/components/states/ErrorState";
 import { LoadingState } from "@/components/states/LoadingState";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { useDocumentTitle } from "@/lib/use-document-title";
 import { PlaceholderCard } from "@/pages/PlaceholderCard";
-
-export function LoginPage() {
-  useDocumentTitle("Staff sign in");
-
-  return (
-    <main className="min-h-screen bg-surface-muted text-ink flex items-center justify-center p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">Click 72 Platform Admin</p>
-          <CardTitle className="text-xl">Staff sign in</CardTitle>
-          <CardDescription>
-            Placeholder staff authentication screen. Mandatory MFA will be wired in Phase 7.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button asChild className="min-h-11 w-full">
-            <Link to="/overview">Open admin shell</Link>
-          </Button>
-        </CardContent>
-      </Card>
-    </main>
-  );
-}
 
 export function OverviewPage() {
   const [retryCount, setRetryCount] = useState(0);
