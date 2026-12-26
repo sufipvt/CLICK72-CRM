@@ -27,8 +27,6 @@ const staffLoginSchema = z.object({
 type StaffLoginFormValues = z.infer<typeof staffLoginSchema>;
 
 export function LoginPage() {
-  useDocumentTitle("Staff sign in");
-
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -36,6 +34,8 @@ export function LoginPage() {
 
   const { authStatus, error, refetch } = usePlatformMe();
   const [mfaStep, setMfaStep] = useState(false);
+  // One title for the whole page, so going back from the code step resets it.
+  useDocumentTitle(mfaStep || authStatus === "mfa_required" ? "Enter code" : "Staff sign in");
   const [showPassword, setShowPassword] = useState(false);
   const [bannerError, setBannerError] = useState<{
     message: string;

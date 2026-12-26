@@ -4,7 +4,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { usePlatformMfaMutation } from "@/features/auth/use-platform-auth";
 import { ApiHttpError } from "@/lib/api-error";
-import { useDocumentTitle } from "@/lib/use-document-title";
 
 export function formatRetryWait(seconds: number): string {
   if (seconds < 60) {
@@ -22,8 +21,6 @@ interface StaffMfaCardProps {
 }
 
 export function StaffMfaCard({ isCancelling, onCancel, onVerified, onSessionEnded }: StaffMfaCardProps) {
-  useDocumentTitle("Enter code");
-
   const mfaMutation = usePlatformMfaMutation();
   const [codeValue, setCodeValue] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
