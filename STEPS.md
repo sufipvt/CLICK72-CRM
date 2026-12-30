@@ -21,8 +21,16 @@ One step = one branch = one pull request (AGENTS.md, D-022). Backend steps come 
 | 1.5 | MFA (setup, login code, recovery codes, step-up), password change, sessions list | backend developer | backend, shared, docs, root | 1.4 | Done | #18 |
 | 1.5f | Security screens: two-step login, step-up, password, sessions (handoff `docs/handoff/1.5-security.md`) | frontend developer | frontend | 1.5, 1.4f | Done | #19 |
 | 1.6 | Staff (admin app) login with mandatory MFA | backend developer | backend, shared, docs, root | 1.5 | Done | #20 |
-| 1.6f | Admin app sign-in and code screens (handoff `docs/handoff/1.6-staff-login.md`) | frontend developer | admin | 1.6 | In review | #21 |
+| 1.6f | Admin app sign-in and code screens (handoff `docs/handoff/1.6-staff-login.md`) | frontend developer | admin | 1.6 | Done | #21 |
+| 2.1 | Add a lead and open it: phone normalisation, lead numbers, duplicate rules, Idempotency-Key, lead scope policy, isolation fixtures for leads | either developer | backend, shared, docs, root | 1.6 | Ready | – |
+| 2.1f | Add-lead form with duplicate dialog, lead detail layout | either developer | frontend | 2.1 | Not started | – |
+| 2.2 | Lead list: filters, sort, cursor paging, search (name, phone, email, lead number), top-bar quick search | either developer | backend, docs, root | 2.1 | Not started | – |
+| 2.2f | Lead list (table on laptop, cards on phone), filters, sort, paging, quick search | either developer | frontend | 2.2, 2.1f | Not started | – |
+| 2.3 | Edit a lead (`PATCH` with `If-Match`), archive and restore | either developer | backend, docs, root | 2.2 | Not started | – |
+| 2.3f | Edit lead, archive/restore, archived filter | either developer | frontend | 2.3, 2.2f | Not started | – |
+| 2.4 | Lead upload from CSV (Excel "Save as CSV"): owner only, up to 5,000 rows, column matching, row-by-row preview with errors and duplicates, then save; same phone and duplicate rules as 2.1 (Q-04, D-031) | either developer | backend, shared, docs, root | 2.3 | Not started | – |
+| 2.4f | Upload screen: pick a file, match columns, preview, save | either developer | frontend | 2.4, 2.3f | Not started | – |
 
-**Who does what:** the frontend developer builds the frontend steps (`frontend/`, `admin/`). The backend developer builds the backend steps and reviews every pull request.
+**Who does what:** both developers can take backend and frontend steps (D-031). A row that says "either developer" is open: whoever starts it writes their role in the Who column in their branch. A step still touches only the folders in its row, and a frontend step starts only after its backend step is merged. The backend developer reviews every pull request.
 
 **Status values:** Not started · Ready · In progress · In review · Done. Change the row in the same pull request as the work.
