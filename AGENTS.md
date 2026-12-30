@@ -5,16 +5,18 @@ Rules for every developer and AI agent in this repo. Claude Code reads this file
 **Read first, every task:** [`backendPlan.md`](backendPlan.md) (the plan) and [`history.md`](history.md) (rules R-x, decisions D-xxx, open questions Q-xx). Then the `docs/` file for the area you touch. Where the plan and `history.md` disagree, `history.md` wins. If code and docs disagree, flag it and fix one of them in the same PR.
 
 ## Team workflow (read before every task)
-| Who | Builds | With | Touches |
-|---|---|---|---|
-| Backend developer (GitHub `sufipvt`) | Backend, and reviews **every** pull request | Claude Code in VS Code | `backend/`, `shared/`, `docs/`, root config, `.github/` |
-| Frontend developer | Customer app and admin app | Antigravity (Gemini) | `frontend/`, `admin/` only |
+| Who | Builds | With |
+|---|---|---|
+| Backend developer (GitHub `sufipvt`) | Backend and frontend steps, and reviews **every** pull request | Claude Code in VS Code |
+| Frontend developer | Backend and frontend steps | Antigravity (Gemini) |
 
-1. **Read [`STEPS.md`](STEPS.md) first.** Work only on a step you own whose status is `Ready`. Set it to `In progress` in your branch.
+Either developer can take any step (D-031). What a step may touch comes from its row in `STEPS.md`, not from who builds it: backend steps touch `backend/`, `shared/`, `docs/`, root config and `.github/`; frontend steps touch `frontend/` and `admin/` only.
+
+1. **Read [`STEPS.md`](STEPS.md) first.** Work only on a step whose status is `Ready` and that nobody else has taken. Set it to `In progress` and put your role in its Who column in your branch.
 2. **One step = one branch = one pull request.** Never push to `main`; a GitHub ruleset blocks it. Merging needs green CI.
 3. **Plan first.** List the files you will create or change and the tests, then stop and wait for the human's "go".
 4. **Backend first, then frontend.** A frontend step starts only after its backend step is merged. The frontend uses `docs/openapi.json` and the generated `src/api/schema.d.ts`; it never hand-writes API types. Each frontend step has a prompt in [`docs/prompts/`](docs/prompts/).
-5. **Stay in your folders.** If the frontend needs an API change, raise it with the backend developer; never patch `backend/` from a frontend step.
+5. **Stay in the step's folders.** If a frontend step needs an API change, stop and make it a backend step (its own branch and pull request); never patch `backend/` from a frontend step.
 6. **Line endings are LF** (`.gitattributes`). On Windows, use cmd syntax in cmd (`set "NAME=value"`) and PowerShell syntax in PowerShell (`$env:NAME="value"`).
 7. **Never commit `.env` files**, only `*.example`. Never paste a real `.env` into a chat, prompt or screenshot.
 8. **Before you push:** `bun run check`, and for backend work `bun run --cwd backend test` and `bun run gen:api` (commit any diff).

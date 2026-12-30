@@ -132,6 +132,11 @@ Format: **ID — decision.** *Why.* Status (`Proposed` = our choice, owner may o
   - **Origin.** `APP_ORIGINS` must include the admin app's origin (`https://admin.click72.com`, locally `http://localhost:5174`), or the CSRF check (D-021) answers every staff login with 403.
   - **Seed.** `staff@click72.test` has a public key, so the seed guard now also checks `DATABASE_URL_PLATFORM`, the connection it is written through.
 
+### Team and scope (2026-12-31)
+- **D-031 — Both developers can take backend and frontend steps; leads can be uploaded from a CSV file in Phase 2 (step 2.4).** *Accepted (backend developer).*
+  - **Who builds what.** The split by person (backend developer: backend; frontend developer: frontend) is replaced by a split by step: a step's row in `STEPS.md` says which folders it may touch, whoever builds it. Backend steps still merge before their frontend step, and the backend developer still reviews every pull request (D-022). New rows say "either developer"; whoever starts one writes their role there.
+  - **CSV upload (answers Q-04).** Most new businesses arrive with an existing list, and step 2.1 builds the phone normalisation and duplicate rules an upload needs, so it moves from "near launch if time allows" to step 2.4: owner only, up to 5,000 rows, columns matched to lead fields, a row-by-row preview with errors and duplicates, then save or discard.
+
 ### Earlier ideas that were replaced (kept for the record)
 - pg-boss queue → D-003. NestJS → D-002. Next.js with rewrites → D-011 + Caddy (D-008). RFC 9457 errors → D-007. Session-held active tenant → D-005. Separate ADR files → this log.
 
@@ -141,7 +146,7 @@ Format: **ID — decision.** *Why.* Status (`Proposed` = our choice, owner may o
 | Q-01 | Hosting: single VPS with Docker Compose + Caddy (cheapest, our proven setup) or AWS from day one? Region (India/Mumbai vs other)? | One VPS in India or Singapore; documented move-to-AWS path | Phase 0 |
 | Q-02 | Approve the stack in D-001/D-002/D-011 (Blueprint asks for approval of alternatives) | Bun + Hono + Prisma + Postgres + Redis/BullMQ + Vite React | Phase 0 |
 | Q-03 | Custom lead fields: BP M4 lists them as optional V1 fields, BP §23 lists them as V2 | V1 stores `custom` JSON from integrations and shows it read-only; no field builder until V2 | Phase 2 |
-| Q-04 | CSV **import** of existing leads (not in BP §2.1, but most new customers need it) | Simple owner-only import ≤ 5,000 rows: upload → row-by-row preview with errors and duplicates → save or discard; if time allows in Phase 8, else V1.1 | Phase 5 |
+| Q-04 | CSV **import** of existing leads (not in BP §2.1, but most new customers need it) | **Decided (D-031):** step 2.4, owner only, ≤ 5,000 rows, preview with errors and duplicates before saving | Phase 2 |
 | Q-05 | Start Meta Business Verification now? Direct Meta in V1 or V1.1? | Bridge in V1, direct in V1.1; verification started in Phase 0 | Phase 0 |
 | Q-06 | Plans, prices, limits, trial length, grace policy | 14-day trial, 7-day grace, 30-day read-only, then suspend (docs/13) | Phase 9 |
 | Q-07 | Email provider | Resend | Phase 1 |
@@ -168,6 +173,9 @@ Format: **ID — decision.** *Why.* Status (`Proposed` = our choice, owner may o
 | §12 | Hosting: AWS or another approved provider | VPS with Docker Compose first | Cost (BP §22 ₹2,100–5,000/month) and team experience | Q-01 |
 
 ## Session notes
+### 2026-12-31
+- Either developer can take backend and frontend steps; CSV lead upload is step 2.4 (D-031). Phase 2 rows added to `STEPS.md`; 1.6f marked Done (#21).
+
 ### 2026-12-26 (step 1.6)
 - Staff sign-in, code step, logout and `GET /platform/me` (D-030). `API_VERSION` 0.7.0. Migration `20261226090000_staff_login`. Handoff for the frontend: `docs/handoff/1.6-staff-login.md`.
 - `db:seed` adds `staff@click72.test` and prints its authenticator key. Test helpers: `tests/helpers/platform.ts`.
