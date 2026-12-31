@@ -1,7 +1,8 @@
-import { ERROR_CODES, type ErrorCode, type ErrorField } from "@click72/shared/errors";
+import { LEAD_STATUSES } from "@click72/shared/enums";
+import { type DuplicateLeadSummary, ERROR_CODES, type ErrorCode, type ErrorField } from "@click72/shared/errors";
 import { z } from "@hono/zod-openapi";
 
-export type { ErrorCode, ErrorField };
+export type { DuplicateLeadSummary, ErrorCode, ErrorField };
 
 export const ErrorFieldSchema = z
   .object({
@@ -12,12 +13,26 @@ export const ErrorFieldSchema = z
   })
   .openapi("ErrorField");
 
+export const DuplicateLeadSummarySchema = z
+  .object({
+    id: z.uuid(),
+    leadNumber: z.number().int(),
+    displayNumber: z.string().openapi({ example: "C72-LEAD-000001" }),
+    customerName: z.string(),
+    status: z.enum(LEAD_STATUSES),
+    assigneeName: z.string().nullable(),
+  })
+  .openapi("DuplicateLeadSummary", {
+    description: "Returned inside 409 DUPLICATE_LEAD errors only when the existing lead is in the caller's scope.",
+  });
+
 export const ErrorEnvelopeSchema = z
   .object({
     error: z.object({
       code: z.enum(ERROR_CODES).openapi({ example: "VALIDATION_FAILED" }),
       message: z.string().openapi({ example: "Please fix 1 thing below." }),
       fields: z.array(ErrorFieldSchema).optional(),
+      existing: DuplicateLeadSummarySchema.optional(),
       requestId: z.string().openapi({ example: "0193a000-0000-7000-8000-000000000001" }),
     }),
   })
@@ -27,19 +42,26 @@ export class AppError extends Error {
   readonly status: number;
   readonly code: ErrorCode;
   readonly fields?: ErrorField[];
+  readonly existing?: DuplicateLeadSummary;
   readonly headers?: Record<string, string>;
 
   constructor(
     status: number,
     code: ErrorCode,
     message: string,
-    options?: { fields?: ErrorField[]; headers?: Record<string, string>; cause?: unknown },
+    options?: {
+      fields?: ErrorField[];
+      existing?: DuplicateLeadSummary;
+      headers?: Record<string, string>;
+      cause?: unknown;
+    },
   ) {
     super(message, { cause: options?.cause });
     this.name = "AppError";
     this.status = status;
     this.code = code;
     this.fields = options?.fields;
+    this.existing = options?.existing;
     this.headers = options?.headers;
   }
 
@@ -89,8 +111,11 @@ export class AppError extends Error {
     return new AppError(404, "NOT_FOUND", message);
   }
 
-  static duplicateLead(message = "A lead with this phone number already exists."): AppError {
-    return new AppError(409, "DUPLICATE_LEAD", message);
+  static duplicateLead(
+    message = "A lead with this phone number already exists.",
+    existing?: DuplicateLeadSummary,
+  ): AppError {
+    return new AppError(409, "DUPLICATE_LEAD", message, existing ? { existing } : undefined);
   }
 
   static conflict(message = "This action conflicts with the current state."): AppError {

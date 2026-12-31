@@ -15,6 +15,7 @@ import { securityHeadersMiddleware } from "./middleware/security-headers";
 import { authRoutes } from "./modules/auth/auth.routes";
 import { invitationRoutes } from "./modules/invitations/invitations.routes";
 import { leadSourceRoutes } from "./modules/lead-sources/lead-sources.routes";
+import { leadRoutes } from "./modules/leads/leads.routes";
 import { lostReasonRoutes } from "./modules/lost-reasons/lost-reasons.routes";
 import { meRoutes } from "./modules/me/me.routes";
 import { meSecurityRoutes } from "./modules/me/me-security.routes";
@@ -24,7 +25,7 @@ import { roleRoutes } from "./modules/roles/roles.routes";
 import { teamRoutes } from "./modules/teams/teams.routes";
 import { tenantRoutes } from "./modules/tenant/tenant.routes";
 
-export const API_VERSION = "0.7.0";
+export const API_VERSION = "0.8.0";
 
 export const OPENAPI_CONFIG = {
   openapi: "3.1.0",
@@ -41,6 +42,9 @@ export const OPENAPI_CONFIG = {
       '5 minutes; otherwise 401 MFA_REQUIRED with fields[0].path = "stepUp".',
       "",
       "Changelog:",
+      "- 0.8.0 (step 2.1): POST /api/v1/t/{tenantId}/leads (phone normalisation, sequential leadNumber, " +
+        "scoped duplicate 409 DUPLICATE_LEAD / force, Idempotency-Key) and GET /api/v1/t/{tenantId}/leads/{id} " +
+        "(ETag + role scope policy).",
       "- 0.7.0 (step 1.6): staff sign-in for the admin app: POST /api/v1/platform/auth/login, /platform/auth/mfa, " +
         "/platform/auth/logout, GET /api/v1/platform/me. Own cookie; a customer session never works there, or the reverse.",
       "- 0.6.0 (step 1.5): POST /api/v1/auth/mfa; PATCH /api/v1/me; POST /me/password, /me/step-up, /me/mfa/setup, " +
@@ -173,6 +177,7 @@ app.route("/", meSecurityRoutes);
 app.route("/", tenantRoutes);
 app.route("/", lostReasonRoutes);
 app.route("/", leadSourceRoutes);
+app.route("/", leadRoutes);
 app.route("/", memberRoutes);
 app.route("/", invitationRoutes);
 app.route("/", teamRoutes);

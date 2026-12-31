@@ -1,3 +1,5 @@
+import type { LeadStatus } from "./enums";
+
 export const ERROR_CODES = [
   "INVALID_REQUEST",
   "UNAUTHENTICATED",
@@ -27,11 +29,21 @@ export interface ErrorField {
   message: string;
 }
 
+export interface DuplicateLeadSummary {
+  id: string;
+  leadNumber: number;
+  displayNumber: string;
+  customerName: string;
+  status: LeadStatus;
+  assigneeName: string | null;
+}
+
 export interface ErrorEnvelope {
   error: {
     code: ErrorCode;
     message: string;
     fields?: ErrorField[];
+    existing?: DuplicateLeadSummary;
     requestId: string;
   };
 }

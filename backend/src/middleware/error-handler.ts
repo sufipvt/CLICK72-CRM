@@ -60,6 +60,7 @@ export function handleError(err: unknown, c: Context<{ Variables: AppVariables }
           code: err.code,
           message: err.message,
           ...(err.fields ? { fields: err.fields } : {}),
+          ...(err.existing !== undefined ? { existing: err.existing } : {}),
           requestId,
         },
       },

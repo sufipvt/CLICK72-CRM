@@ -9,12 +9,14 @@
     "./errors": "./src/errors.ts",
     "./limits": "./src/limits.ts",
     "./permissions": "./src/permissions.ts",
+    "./phone": "./src/phone.ts",
     "./settings": "./src/settings.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "libphonenumber-js": "^1.13.19",
     "zod": "^4.0.0"
   }
 }

@@ -1,4 +1,4 @@
-import { TENANT_SETTINGS_DEFAULTS, type TenantStatus } from "@click72/shared";
+import { resolveTenantSettings, storedSettingsObject, type TenantStatus } from "@click72/shared";
 import { Prisma } from "../../generated/prisma";
 import { audit } from "../../lib/audit";
 import { db, type TxClient } from "../../lib/db";
@@ -21,11 +21,7 @@ const PROFILE_SELECT = {
 
 /** The stored `mfaRequired` setting; unset reads as the default, false (D-029). */
 export function mfaRequiredIn(settings: unknown): boolean {
-  return storedSettings(settings).mfaRequired === true;
-}
-
-function storedSettings(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  return storedSettingsObject(settings).mfaRequired === true;
 }
 
 async function readProfile(tx: TxClient, tenantId: string): Promise<TenantProfile> {
@@ -35,14 +31,8 @@ async function readProfile(tx: TxClient, tenantId: string): Promise<TenantProfil
   return TenantProfileSchema.parse({
     ...row,
     status: row.status as TenantStatus,
-    settings: { ...TENANT_SETTINGS_DEFAULTS, ...pickKnown(storedSettings(row.settings)) },
+    settings: resolveTenantSettings(row.settings),
   });
-}
-
-function pickKnown(stored: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const key of Object.keys(TENANT_SETTINGS_DEFAULTS)) if (key in stored) out[key] = stored[key];
-  return out;
 }
 
 export async function getTenantProfile(ctx: TenantAccess): Promise<TenantProfile> {
@@ -95,7 +85,7 @@ export async function updateTenantProfile(
       changed.push("address");
     }
     if (patch.settings !== undefined && Object.keys(patch.settings).length > 0) {
-      data.settings = { ...storedSettings(current.settings), ...patch.settings } as Prisma.InputJsonObject;
+      data.settings = { ...storedSettingsObject(current.settings), ...patch.settings } as Prisma.InputJsonObject;
       for (const key of Object.keys(patch.settings)) changed.push(`settings.${key}`);
     }
 

@@ -1,5 +1,5 @@
 /**
- * Phase 0 phone helpers (full libphonenumber-js parsing lands in Phase 2).
+ * Phone masking helpers for logs. Full phone normalisation lives in `@click72/shared` (`normalisePhone`).
  */
 export function maskPhone(phone: string | null | undefined): string | null {
   if (!phone) return null;

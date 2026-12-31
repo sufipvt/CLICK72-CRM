@@ -71,7 +71,7 @@ describe("db:seed", () => {
       lead_sources: DEFAULT_LEAD_SOURCES.length * 2,
       lost_reasons: DEFAULT_LOST_REASONS.length * 2,
       tenant_counters: 2,
-      leads: 0,
+      leads: 10,
     });
     const staffBefore = (await admin.query("SELECT * FROM platform_admins")).rows;
     expect(staffBefore[0]).toMatchObject({ email: "staff@click72.test", role: "support", status: "active" });
@@ -100,7 +100,7 @@ describe("db:seed", () => {
       expect(reasons.filter((r) => r.requiresNote).map((r) => r.label)).toEqual(["Other"]);
 
       const counters = await tx.tenantCounter.findMany();
-      expect(counters.map((c) => [c.key, c.value])).toEqual([["lead_number", 0n]]);
+      expect(counters.map((c) => [c.key, c.value])).toEqual([["lead_number", 8n]]);
     });
   });
 
