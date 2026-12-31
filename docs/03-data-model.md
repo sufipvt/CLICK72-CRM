@@ -131,9 +131,10 @@ Extra policy (step 1.4, D-028): `invitations_token_select` — `FOR SELECT TO c7
 
 **`lost_reasons`** — id · tenant_id · label · requires_note bool · is_active · sort_order · is_system_key text NULL ('duplicate','invalid_enquiry' are used by the conversion formula, so those rows can be renamed but never deactivated, D-026) · UNIQUE(tenant_id, label). New businesses start with `DEFAULT_LOST_REASONS` from `shared/src/defaults.ts`.
 
-**`tenant_counters`** — tenant_id · key ('lead_number') · value bigint · PK(tenant_id, key). Incremented with `UPDATE … SET value = value + 1 RETURNING value` inside the lead-insert transaction (row lock serialises per tenant, no gaps on rollback is not required).
+**`tenant_counters`** — tenant_id · key ('lead_number') · value bigint · PK(tenant_id, key). Inserted on demand and incremented atomically with `INSERT INTO tenant_counters … ON CONFLICT (tenant_id, key) DO UPDATE SET value = tenant_counters.value + 1 RETURNING value` inside the lead-insert transaction (row lock serialises per tenant; no gaps on rollback is not required).
 
 **`leads`**
+Manual lead creation checks non-archived phone duplicates across both `normalised_phone` and `alt_normalised_phone` after acquiring transaction-level advisory locks `pg_advisory_xact_lock(hashtextextended(tenant_id || ':' || e164, 0))` in sorted order for each distinct parsed number (D-032).
 | column | type | notes |
 |---|---|---|
 | id | uuid PK | |

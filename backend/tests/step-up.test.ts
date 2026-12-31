@@ -70,6 +70,7 @@ describe("step-up on member role change and deactivate", () => {
     expect((await changeRole(next)).status).toBe(200);
     // Back to salesperson so deactivate is about the same member as before.
     await callJson("PATCH", `${members}/${SALES2}`, { cookie: next, body: { roleKey: "salesperson" } });
+    await admin.query("UPDATE leads SET assigned_user_id = NULL WHERE assigned_user_id = $1", [SALES2]);
     expect((await deactivate(next)).status).toBe(200);
   });
 

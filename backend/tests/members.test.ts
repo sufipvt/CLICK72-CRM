@@ -228,7 +228,7 @@ describe("deactivate / reactivate", () => {
     ]);
     await admin.query(
       `INSERT INTO leads (id, tenant_id, lead_number, customer_name, phone_raw, source_id, assigned_user_id, updated_at)
-       VALUES ($1, $2, 1, 'Test Lead', '9876543210', $3, $4, now())`,
+       VALUES ($1, $2, 999, 'Test Lead', '9876543210', $3, $4, now())`,
       [uuidv7(), demoId, source.rows[0]?.id, SALES1],
     );
     const open = await deactivate(SALES1);
@@ -239,6 +239,7 @@ describe("deactivate / reactivate", () => {
   });
 
   test("success: out of teams, fixed-user source cleared, 404 here, other business still works; reactivate", async () => {
+    await admin.query("UPDATE leads SET assigned_user_id = NULL WHERE assigned_user_id = $1", [SALES1]);
     await admin.query(
       "UPDATE lead_sources SET auto_assign_mode = 'fixed_user', auto_assign_user_id = $1 WHERE tenant_id = $2",
       [SALES1, demoId],

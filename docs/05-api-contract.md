@@ -41,7 +41,7 @@ Every non-2xx response:
 | 403 | `MFA_SETUP_REQUIRED` | the business requires two-step login and the caller has none; `/me/*` still works so they can turn it on (D-029) |
 | 403 | `PASSWORD_CHANGE_REQUIRED` | invited/admin-created account must set a password first |
 | 404 | `NOT_FOUND` | missing, **or not yours** (other business, outside your scope) |
-| 409 | `DUPLICATE_LEAD` | phone match on manual create (`error.existing` summary if in scope) |
+| 409 | `DUPLICATE_LEAD` | phone match on manual create (`error.existing` `{ id, leadNumber, displayNumber, customerName, status, assigneeName }` only when the existing lead is in scope; omitted otherwise) |
 | 409 | `CONFLICT` | state change not allowed (e.g. complete a cancelled follow-up) |
 | 409 | `VERSION_CONFLICT` | stale `If-Match` |
 | 413 | `PAYLOAD_TOO_LARGE` | body over limit |
@@ -149,6 +149,16 @@ Every business route first answers the access rules in docs/04 §3 (404 outside 
 | GET | `/t/{tenantId}/duplicates` | owner/manager | possible-duplicate queue |
 | POST | `/t/{tenantId}/duplicates/{id}/dismiss` · `/t/{tenantId}/leads/{id}/merge` | owner/manager | `{ intoLeadId }` |
 | GET | `/t/{tenantId}/search?q=` | member | top-bar quick search over visible leads (10 results) |
+
+#### Built in step 2.1 (exact shapes)
+- **`POST /api/v1/t/{tenantId}/leads`** (`lead.create`, `Idempotency-Key` → **201** on create, **200** on replay, with `ETag: "<version>"`).
+  Body (strict): `{ customerName (1–120 trimmed), phone, altPhone?, email?, city?, state?, interestedIn?, message? (≤ 5,000), sourceId (active source of this business, else 422), force? }`.
+  - Normalises `phone` / `altPhone` using the business's `defaultCountry`; unparseable numbers still save with `phone: { raw, e164: null, valid: false }`.
+  - Phone (or `altPhone`) match against non-archived leads without `force: true` → **409 `DUPLICATE_LEAD`**: `{ error: { code, message, existing?, requestId } }`. `existing` (`{ id, leadNumber, displayNumber, customerName, status, assigneeName }`) is included **only** when the existing lead is in caller's scope; otherwise omitted (`"A lead with this number already exists. Ask your manager."`). `force: true` requires `lead.create_despite_duplicate` (salesperson → `403`).
+  - Email-only non-archived match (case-insensitive) → **201** with `possibleDuplicate: true`.
+  - Assignee on create: salesperson's lead is assigned to self (`tenant_users.id`); owner and manager leads start `assignee: null`.
+- **`GET /api/v1/t/{tenantId}/leads/{id}`** (`lead.view` + scope policy; archived leads require `lead.restore`, else `404`). Returns **200** + `ETag: "<version>"` with the same `Lead` shape as `POST`:
+  `{ id, leadNumber, displayNumber, customerName, phone: { raw, e164, valid }, altPhone: { raw, e164, valid } | null, email, city, state, interestedIn, message, source: { id, name, type }, status, assignee: { userId, name } | null, possibleDuplicate, duplicateOfLeadId, enquiryCount, lastEnquiryAt, nextFollowUpAt, createdAt, updatedAt, version, archivedAt }`. Note: `assignee.userId` is `tenant_users.id` (membership id).
 
 ### Follow-ups
 | GET | `/t/{tenantId}/follow-ups` | scope | `view=today\|overdue\|upcoming\|completed\|calendar, from, to, assignee` |

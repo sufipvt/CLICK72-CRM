@@ -42,6 +42,8 @@ const FIXTURES: Record<string, (tenantId: string) => Promise<string>> = {
     ),
   "invitations/{id}": (t) => firstId("SELECT id FROM invitations WHERE tenant_id = $1 ORDER BY id", t),
   "teams/{id}": (t) => firstId("SELECT id FROM teams WHERE tenant_id = $1 ORDER BY name", t),
+  "leads/{id}": (t) =>
+    firstId("SELECT id FROM leads WHERE tenant_id = $1 AND archived_at IS NULL ORDER BY lead_number", t),
 };
 
 async function firstId(sql: string, tenantId: string): Promise<string> {
@@ -124,7 +126,7 @@ beforeAll(async () => {
   const { rows } = await admin.query<{ id: string }>(
     `SELECT id::text FROM lost_reasons WHERE tenant_id = $1 UNION ALL SELECT id::text FROM lead_sources WHERE tenant_id = $1
      UNION ALL SELECT id::text FROM teams WHERE tenant_id = $1 UNION ALL SELECT id::text FROM tenant_users WHERE tenant_id = $1
-     UNION ALL SELECT id::text FROM invitations WHERE tenant_id = $1
+     UNION ALL SELECT id::text FROM invitations WHERE tenant_id = $1 UNION ALL SELECT id::text FROM leads WHERE tenant_id = $1
      UNION ALL SELECT u.email FROM users u JOIN tenant_users tu ON tu.user_id = u.id WHERE tu.tenant_id = $1`,
     [demoId],
   );
@@ -220,5 +222,53 @@ describe("member scope inside one business (members.policy.ts, D-028)", () => {
       cookie: cookies.salesperson,
     });
     expect(other.status).toBe(403);
+  });
+});
+
+describe("lead scope inside one business (leads.policy.ts, D-032)", () => {
+  const salesOneLead = seedId("8001", "lead", 1);
+  const salesTwoLead = seedId("8001", "lead", 3);
+  const outsideTeamLead = seedId("8001", "lead", 5); // assigned to MFA_USER, not in Sales Team
+  const unassignedLead = seedId("8001", "lead", 6);
+
+  test("salesperson A can open own lead (200) but not salesperson B's lead or unassigned (404)", async () => {
+    expect(
+      (await callJson("GET", `/api/v1/t/${demoId}/leads/${salesOneLead}`, { cookie: cookies.salesperson })).status,
+    ).toBe(200);
+    expect(
+      (await callJson("GET", `/api/v1/t/${demoId}/leads/${salesTwoLead}`, { cookie: cookies.salesperson })).status,
+    ).toBe(404);
+    expect(
+      (await callJson("GET", `/api/v1/t/${demoId}/leads/${unassignedLead}`, { cookie: cookies.salesperson })).status,
+    ).toBe(404);
+  });
+
+  test("manager can open team leads and unassigned leads (200), but not leads outside managed teams (404)", async () => {
+    expect(
+      (await callJson("GET", `/api/v1/t/${demoId}/leads/${salesTwoLead}`, { cookie: cookies.manager })).status,
+    ).toBe(200);
+    expect(
+      (await callJson("GET", `/api/v1/t/${demoId}/leads/${unassignedLead}`, { cookie: cookies.manager })).status,
+    ).toBe(200);
+    expect(
+      (await callJson("GET", `/api/v1/t/${demoId}/leads/${outsideTeamLead}`, { cookie: cookies.manager })).status,
+    ).toBe(404);
+  });
+
+  test("archived leads return 404 for manager/salesperson and 200 for owner (lead.restore)", async () => {
+    await admin.query("UPDATE leads SET archived_at = now() WHERE id = $1", [salesOneLead]);
+    try {
+      expect(
+        (await callJson("GET", `/api/v1/t/${demoId}/leads/${salesOneLead}`, { cookie: cookies.salesperson })).status,
+      ).toBe(404);
+      expect(
+        (await callJson("GET", `/api/v1/t/${demoId}/leads/${salesOneLead}`, { cookie: cookies.manager })).status,
+      ).toBe(404);
+      expect(
+        (await callJson("GET", `/api/v1/t/${demoId}/leads/${salesOneLead}`, { cookie: cookies.owner })).status,
+      ).toBe(200);
+    } finally {
+      await admin.query("UPDATE leads SET archived_at = NULL WHERE id = $1", [salesOneLead]);
+    }
   });
 });

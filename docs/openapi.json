@@ -211,6 +211,49 @@
         ],
         "type": "object"
       },
+      "DuplicateLeadSummary": {
+        "description": "Returned inside 409 DUPLICATE_LEAD errors only when the existing lead is in the caller's scope.",
+        "properties": {
+          "assigneeName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "displayNumber": {
+            "example": "C72-LEAD-000001",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "leadNumber": {
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "new",
+              "pending",
+              "won",
+              "lost"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "leadNumber",
+          "displayNumber",
+          "customerName",
+          "status",
+          "assigneeName"
+        ],
+        "type": "object"
+      },
       "EmailOnlyRequest": {
         "additionalProperties": false,
         "properties": {
@@ -253,6 +296,9 @@
                 ],
                 "example": "VALIDATION_FAILED",
                 "type": "string"
+              },
+              "existing": {
+                "$ref": "#/components/schemas/DuplicateLeadSummary"
               },
               "fields": {
                 "items": {
@@ -514,6 +560,293 @@
         ],
         "type": "object"
       },
+      "Lead": {
+        "properties": {
+          "altPhone": {
+            "$ref": "#/components/schemas/LeadAltPhone"
+          },
+          "archivedAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assignee": {
+            "$ref": "#/components/schemas/LeadAssignee"
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "customerName": {
+            "example": "Asha Rao",
+            "type": "string"
+          },
+          "displayNumber": {
+            "example": "C72-LEAD-000001",
+            "type": "string"
+          },
+          "duplicateOfLeadId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "example": "asha@example.com",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enquiryCount": {
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "interestedIn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastEnquiryAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leadNumber": {
+            "example": 1,
+            "type": "integer"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nextFollowUpAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "$ref": "#/components/schemas/LeadPhone"
+          },
+          "possibleDuplicate": {
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/LeadSourceSummary"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "new",
+              "pending",
+              "won",
+              "lost"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "leadNumber",
+          "displayNumber",
+          "customerName",
+          "phone",
+          "altPhone",
+          "email",
+          "city",
+          "state",
+          "interestedIn",
+          "message",
+          "source",
+          "status",
+          "assignee",
+          "possibleDuplicate",
+          "duplicateOfLeadId",
+          "enquiryCount",
+          "lastEnquiryAt",
+          "nextFollowUpAt",
+          "createdAt",
+          "updatedAt",
+          "version",
+          "archivedAt"
+        ],
+        "type": "object"
+      },
+      "LeadAltPhone": {
+        "properties": {
+          "e164": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "raw": {
+            "type": "string"
+          },
+          "valid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "raw",
+          "e164",
+          "valid"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "LeadAssignee": {
+        "properties": {
+          "name": {
+            "example": "Demo Salesperson One",
+            "type": "string"
+          },
+          "userId": {
+            "description": "The assignee's membership id (tenant_users.id), not users.id.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "name"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "LeadCreateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "altPhone": {
+            "maxLength": 40,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "city": {
+            "maxLength": 100,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "customerName": {
+            "example": "Asha Rao",
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          },
+          "email": {
+            "example": "owner@example.com",
+            "maxLength": 254,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "force": {
+            "description": "Requires lead.create_despite_duplicate. Creates a new lead even if phone matches.",
+            "type": "boolean"
+          },
+          "interestedIn": {
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "maxLength": 5000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "example": "+91 98765 43210",
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "sourceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 100,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "customerName",
+          "phone",
+          "sourceId"
+        ],
+        "type": "object"
+      },
+      "LeadPhone": {
+        "properties": {
+          "e164": {
+            "example": "+919876543210",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "raw": {
+            "example": "98765 43210",
+            "type": "string"
+          },
+          "valid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "raw",
+          "e164",
+          "valid"
+        ],
+        "type": "object"
+      },
       "LeadSource": {
         "properties": {
           "autoAssignMode": {
@@ -653,6 +986,36 @@
         "required": [
           "items",
           "nextCursor"
+        ],
+        "type": "object"
+      },
+      "LeadSourceSummary": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "example": "Manual",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "manual",
+              "website",
+              "google_ads",
+              "meta",
+              "zapier",
+              "import",
+              "other"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type"
         ],
         "type": "object"
       },
@@ -1721,9 +2084,9 @@
     }
   },
   "info": {
-    "description": "Click 72 CRM backend API.\n\nEvery operation carries `x-c72-access`: who may call it. public · session · session-or-mfa-pending ·\nmember (any active member of the business in {tenantId}) · permission:<key> (a member whose role has <key>) ·\nplatform (Click 72 staff, admin cookie, code step passed) · platform-or-mfa-pending (staff, also before the code).\nA `+step-up` suffix means the session must also have proved itself via POST /api/v1/me/step-up in the last\n5 minutes; otherwise 401 MFA_REQUIRED with fields[0].path = \"stepUp\".\n\nChangelog:\n- 0.7.0 (step 1.6): staff sign-in for the admin app: POST /api/v1/platform/auth/login, /platform/auth/mfa, /platform/auth/logout, GET /api/v1/platform/me. Own cookie; a customer session never works there, or the reverse.\n- 0.6.0 (step 1.5): POST /api/v1/auth/mfa; PATCH /api/v1/me; POST /me/password, /me/step-up, /me/mfa/setup, /me/mfa/enable, /me/mfa/disable, /me/mfa/recovery-codes; GET /me/sessions, DELETE /me/sessions/{id}, POST /me/sessions/sign-out-others. Step-up on PATCH …/members/{id} and POST …/members/{id}/deactivate. New error code MFA_SETUP_REQUIRED (403) on business routes when the business requires two-step login.\n- 0.5.0 (step 1.4): GET …/members, GET/PATCH …/members/{id}, POST …/members/{id}/deactivate · /reactivate; GET/POST …/invitations, POST …/invitations/{id}/resend · /revoke; GET/POST …/teams, PATCH …/teams/{id}, PUT …/teams/{id}/members; GET …/roles; POST /api/v1/auth/invitations/lookup · /accept.\n- 0.4.0 (step 1.3): POST /api/v1/auth/register, /auth/verify-email, /auth/resend-verification, /auth/forgot-password, /auth/reset-password. Register, resend and forgot always answer 202 with the same body.\n- 0.3.0 (step 1.2): business access checks on /api/v1/t/{tenantId}/…; GET/PATCH /api/v1/t/{tenantId}; GET/POST /api/v1/t/{tenantId}/lost-reasons, PATCH …/lost-reasons/{id}; GET/POST …/lead-sources, PATCH …/lead-sources/{id}.\n- 0.2.0 (step 1.1): POST /api/v1/auth/login, POST /api/v1/auth/logout, GET /api/v1/me.\n- 0.1.0 (Phase 0): health/readiness probes and the error envelope.",
+    "description": "Click 72 CRM backend API.\n\nEvery operation carries `x-c72-access`: who may call it. public · session · session-or-mfa-pending ·\nmember (any active member of the business in {tenantId}) · permission:<key> (a member whose role has <key>) ·\nplatform (Click 72 staff, admin cookie, code step passed) · platform-or-mfa-pending (staff, also before the code).\nA `+step-up` suffix means the session must also have proved itself via POST /api/v1/me/step-up in the last\n5 minutes; otherwise 401 MFA_REQUIRED with fields[0].path = \"stepUp\".\n\nChangelog:\n- 0.8.0 (step 2.1): POST /api/v1/t/{tenantId}/leads (phone normalisation, sequential leadNumber, scoped duplicate 409 DUPLICATE_LEAD / force, Idempotency-Key) and GET /api/v1/t/{tenantId}/leads/{id} (ETag + role scope policy).\n- 0.7.0 (step 1.6): staff sign-in for the admin app: POST /api/v1/platform/auth/login, /platform/auth/mfa, /platform/auth/logout, GET /api/v1/platform/me. Own cookie; a customer session never works there, or the reverse.\n- 0.6.0 (step 1.5): POST /api/v1/auth/mfa; PATCH /api/v1/me; POST /me/password, /me/step-up, /me/mfa/setup, /me/mfa/enable, /me/mfa/disable, /me/mfa/recovery-codes; GET /me/sessions, DELETE /me/sessions/{id}, POST /me/sessions/sign-out-others. Step-up on PATCH …/members/{id} and POST …/members/{id}/deactivate. New error code MFA_SETUP_REQUIRED (403) on business routes when the business requires two-step login.\n- 0.5.0 (step 1.4): GET …/members, GET/PATCH …/members/{id}, POST …/members/{id}/deactivate · /reactivate; GET/POST …/invitations, POST …/invitations/{id}/resend · /revoke; GET/POST …/teams, PATCH …/teams/{id}, PUT …/teams/{id}/members; GET …/roles; POST /api/v1/auth/invitations/lookup · /accept.\n- 0.4.0 (step 1.3): POST /api/v1/auth/register, /auth/verify-email, /auth/resend-verification, /auth/forgot-password, /auth/reset-password. Register, resend and forgot always answer 202 with the same body.\n- 0.3.0 (step 1.2): business access checks on /api/v1/t/{tenantId}/…; GET/PATCH /api/v1/t/{tenantId}; GET/POST /api/v1/t/{tenantId}/lost-reasons, PATCH …/lost-reasons/{id}; GET/POST …/lead-sources, PATCH …/lead-sources/{id}.\n- 0.2.0 (step 1.1): POST /api/v1/auth/login, POST /api/v1/auth/logout, GET /api/v1/me.\n- 0.1.0 (Phase 0): health/readiness probes and the error envelope.",
     "title": "Click 72 CRM API",
-    "version": "0.7.0"
+    "version": "0.8.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -4698,6 +5061,270 @@
           "Business settings"
         ],
         "x-c72-access": "permission:settings.manage"
+      }
+    },
+    "/api/v1/t/{tenantId}/leads": {
+      "post": {
+        "description": "Needs lead.create. Normalises phones via the business defaultCountry, assigns the next per-business leadNumber, checks non-archived phone duplicates (409 DUPLICATE_LEAD unless force: true with lead.create_despite_duplicate), and auto-assigns salesperson-created leads to themselves (owner/manager leads start unassigned). Accepts Idempotency-Key.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "example": "019b0000-0000-7000-8001-000100000001",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "8–100 characters [A-Za-z0-9_-]. A repeat returns the first result with 200 instead of 201.",
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "schema": {
+              "description": "8–100 characters [A-Za-z0-9_-]. A repeat returns the first result with 200 instead of 201.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lead"
+                }
+              }
+            },
+            "description": "Replay of an earlier request with the same Idempotency-Key",
+            "headers": {
+              "ETag": {
+                "description": "Quoted record version for If-Match concurrency checks.",
+                "schema": {
+                  "example": "\"1\"",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lead"
+                }
+              }
+            },
+            "description": "Lead created",
+            "headers": {
+              "ETag": {
+                "description": "Quoted record version for If-Match concurrency checks.",
+                "schema": {
+                  "example": "\"1\"",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict or duplicate"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Add a lead",
+        "tags": [
+          "Leads"
+        ],
+        "x-c72-access": "permission:lead.create"
+      }
+    },
+    "/api/v1/t/{tenantId}/leads/{id}": {
+      "get": {
+        "description": "Needs lead.view. Scope (D-032): owner sees all (including archived via lead.restore); manager sees leads assigned to members of teams they manage plus unassigned leads; salesperson sees only leads assigned to them. Out-of-scope or archived leads answer 404.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "example": "019b0000-0000-7000-8001-000100000001",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lead"
+                }
+              }
+            },
+            "description": "Lead details",
+            "headers": {
+              "ETag": {
+                "description": "Quoted record version for If-Match concurrency checks.",
+                "schema": {
+                  "example": "\"1\"",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Permission denied or CSRF failure"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Rate limited"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Open one lead",
+        "tags": [
+          "Leads"
+        ],
+        "x-c72-access": "permission:lead.view"
       }
     },
     "/api/v1/t/{tenantId}/lost-reasons": {

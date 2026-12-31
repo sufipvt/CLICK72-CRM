@@ -118,6 +118,8 @@ Rules:
 
 **Members** (`members.policy.ts`, step 1.4, D-028): owner → every member; manager → members of teams where they are `is_manager`, plus themselves; salesperson → only themselves (and no `user.view`, so 403 on the routes). Out of scope → 404. Team names and sizes are visible to every member.
 
+**Leads** (`leads.policy.ts`, step 2.1, D-032): owner → all leads (including archived leads when the caller holds `lead.restore`); manager → leads assigned to members of teams where they are `is_manager`, plus unassigned leads; salesperson → only leads assigned to them (`tenant_users.id`). Archived leads are hidden from `GET /leads/{id}` unless the caller has `lead.restore` (owner). Out-of-scope or hidden leads answer `404`. On manual create, `409 DUPLICATE_LEAD` includes `error.existing` summary fields **only** when the existing lead passes `scopeWhere(ctx)`; otherwise `existing` is omitted cleanly and only `"A lead with this number already exists. Ask your manager."` is returned.
+
 Implemented once in `LeadPolicy.scopeWhere(ctx)` and reused by list, search, export, reports, notifications, and any future AI feature.
 
 ### 3.2 Tenant-isolation test suite (runs on every PR)

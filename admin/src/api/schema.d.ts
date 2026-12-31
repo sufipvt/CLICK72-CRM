@@ -3094,6 +3094,228 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/v1/t/{tenantId}/leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a lead
+         * @description Needs lead.create. Normalises phones via the business defaultCountry, assigns the next per-business leadNumber, checks non-archived phone duplicates (409 DUPLICATE_LEAD unless force: true with lead.create_despite_duplicate), and auto-assigns salesperson-created leads to themselves (owner/manager leads start unassigned). Accepts Idempotency-Key.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description 8–100 characters [A-Za-z0-9_-]. A repeat returns the first result with 200 instead of 201. */
+                    "idempotency-key"?: string;
+                };
+                path: {
+                    tenantId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LeadCreateRequest"];
+                };
+            };
+            responses: {
+                /** @description Replay of an earlier request with the same Idempotency-Key */
+                200: {
+                    headers: {
+                        /** @description Quoted record version for If-Match concurrency checks. */
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Lead"];
+                    };
+                };
+                /** @description Lead created */
+                201: {
+                    headers: {
+                        /** @description Quoted record version for If-Match concurrency checks. */
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Lead"];
+                    };
+                };
+                /** @description Bad request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Conflict or duplicate */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Validation failed */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/t/{tenantId}/leads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open one lead
+         * @description Needs lead.view. Scope (D-032): owner sees all (including archived via lead.restore); manager sees leads assigned to members of teams they manage plus unassigned leads; salesperson sees only leads assigned to them. Out-of-scope or archived leads answer 404.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    tenantId: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Lead details */
+                200: {
+                    headers: {
+                        /** @description Quoted record version for If-Match concurrency checks. */
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Lead"];
+                    };
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Permission denied or CSRF failure */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Rate limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/t/{tenantId}/lost-reasons": {
         parameters: {
             query?: never;
@@ -4422,6 +4644,18 @@ export interface components {
             /** @example Check your inbox to continue. */
             message: string;
         };
+        /** @description Returned inside 409 DUPLICATE_LEAD errors only when the existing lead is in the caller's scope. */
+        DuplicateLeadSummary: {
+            assigneeName: string | null;
+            customerName: string;
+            /** @example C72-LEAD-000001 */
+            displayNumber: string;
+            /** Format: uuid */
+            id: string;
+            leadNumber: number;
+            /** @enum {string} */
+            status: "new" | "pending" | "won" | "lost";
+        };
         EmailOnlyRequest: {
             /** @example owner@example.com */
             email: string;
@@ -4433,6 +4667,7 @@ export interface components {
                  * @enum {string}
                  */
                 code: "INVALID_REQUEST" | "UNAUTHENTICATED" | "MFA_REQUIRED" | "MFA_SETUP_REQUIRED" | "FORBIDDEN" | "TENANT_SUSPENDED" | "TENANT_READ_ONLY" | "PASSWORD_CHANGE_REQUIRED" | "NOT_FOUND" | "DUPLICATE_LEAD" | "CONFLICT" | "VERSION_CONFLICT" | "PAYLOAD_TOO_LARGE" | "VALIDATION_FAILED" | "PLAN_LIMIT_REACHED" | "RATE_LIMITED" | "ACCOUNT_LOCKED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE";
+                existing?: components["schemas"]["DuplicateLeadSummary"];
                 fields?: components["schemas"]["ErrorField"][];
                 /** @example Please fix 1 thing below. */
                 message: string;
@@ -4519,6 +4754,81 @@ export interface components {
             /** @description The `token` query parameter of the emailed link. */
             token: string;
         };
+        Lead: {
+            altPhone: components["schemas"]["LeadAltPhone"];
+            /** Format: date-time */
+            archivedAt: string | null;
+            assignee: components["schemas"]["LeadAssignee"];
+            city: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @example Asha Rao */
+            customerName: string;
+            /** @example C72-LEAD-000001 */
+            displayNumber: string;
+            /** Format: uuid */
+            duplicateOfLeadId: string | null;
+            /** @example asha@example.com */
+            email: string | null;
+            enquiryCount: number;
+            /** Format: uuid */
+            id: string;
+            interestedIn: string | null;
+            /** Format: date-time */
+            lastEnquiryAt: string | null;
+            /** @example 1 */
+            leadNumber: number;
+            message: string | null;
+            /** Format: date-time */
+            nextFollowUpAt: string | null;
+            phone: components["schemas"]["LeadPhone"];
+            possibleDuplicate: boolean;
+            source: components["schemas"]["LeadSourceSummary"];
+            state: string | null;
+            /** @enum {string} */
+            status: "new" | "pending" | "won" | "lost";
+            /** Format: date-time */
+            updatedAt: string;
+            version: number;
+        };
+        LeadAltPhone: {
+            e164: string | null;
+            raw: string;
+            valid: boolean;
+        } | null;
+        LeadAssignee: {
+            /** @example Demo Salesperson One */
+            name: string;
+            /**
+             * Format: uuid
+             * @description The assignee's membership id (tenant_users.id), not users.id.
+             */
+            userId: string;
+        } | null;
+        LeadCreateRequest: {
+            altPhone?: string | null;
+            city?: string | null;
+            /** @example Asha Rao */
+            customerName: string;
+            /** @example owner@example.com */
+            email?: string | null;
+            /** @description Requires lead.create_despite_duplicate. Creates a new lead even if phone matches. */
+            force?: boolean;
+            interestedIn?: string | null;
+            message?: string | null;
+            /** @example +91 98765 43210 */
+            phone: string;
+            /** Format: uuid */
+            sourceId: string;
+            state?: string | null;
+        };
+        LeadPhone: {
+            /** @example +919876543210 */
+            e164: string | null;
+            /** @example 98765 43210 */
+            raw: string;
+            valid: boolean;
+        };
         LeadSource: {
             /**
              * @description none: leads stay unassigned. round_robin: across autoAssignTeamId. fixed_user: to autoAssignUserId.
@@ -4557,6 +4867,14 @@ export interface components {
         LeadSourceList: {
             items: components["schemas"]["LeadSource"][];
             nextCursor: string | null;
+        };
+        LeadSourceSummary: {
+            /** Format: uuid */
+            id: string;
+            /** @example Manual */
+            name: string;
+            /** @enum {string} */
+            type: "manual" | "website" | "google_ads" | "meta" | "zapier" | "import" | "other";
         };
         LeadSourceUpdate: {
             /** @enum {string} */

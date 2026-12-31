@@ -3,7 +3,7 @@ import type { SystemRoleKey } from "@click72/shared";
 import { config as loadDotenv } from "dotenv";
 import { seedPasswordProblem, seedRefusal } from "./lib/seed-guard";
 
-// Fills a local database with two demo businesses (D-023). No leads yet: Phase 2 extends this file.
+// Fills a local database with two demo businesses and sample leads (D-023, Step 2.1).
 // The app modules (env.ts, the database pools) are imported inside runSeed, after the guard has passed.
 
 interface SeedMember {
@@ -12,6 +12,22 @@ interface SeedMember {
   email: string;
   name: string;
   role: SystemRoleKey;
+}
+
+interface SeedLead {
+  n: number;
+  customerName: string;
+  phone: string;
+  altPhone?: string;
+  email?: string;
+  city?: string;
+  state?: string;
+  interestedIn?: string;
+  message?: string;
+  sourceN: number;
+  creatorN: number;
+  /** Member n to assign to, or null for unassigned. */
+  assigneeN: number | null;
 }
 
 interface SeedBusiness {
@@ -23,6 +39,7 @@ interface SeedBusiness {
   team?: { name: string; managerN: number; memberNs: number[] };
   /** Open invitations (step 1.4), so the invitations screen has a row. Invited by member n = 1 (the owner). */
   invites?: { n: number; email: string; role: SystemRoleKey }[];
+  leads?: SeedLead[];
 }
 
 /**
@@ -51,6 +68,91 @@ const BUSINESSES: SeedBusiness[] = [
     ],
     team: { name: "Sales Team", managerN: 2, memberNs: [3, 4] },
     invites: [{ n: 1, email: "sales3@demo.click72.test", role: "salesperson" }],
+    leads: [
+      {
+        n: 1,
+        customerName: "Asha Rao",
+        phone: "+91 98765 00001",
+        email: "asha.rao@example.com",
+        city: "Pune",
+        state: "Maharashtra",
+        interestedIn: "CRM Pro",
+        message: "Looking for a 10-seat setup for our sales team.",
+        sourceN: 1,
+        creatorN: 3,
+        assigneeN: 3,
+      },
+      {
+        n: 2,
+        customerName: "Vikram Mehta",
+        phone: "09876500002",
+        email: "vikram.mehta@example.com",
+        city: "Mumbai",
+        state: "Maharashtra",
+        interestedIn: "Annual plan",
+        sourceN: 2,
+        creatorN: 3,
+        assigneeN: 3,
+      },
+      {
+        n: 3,
+        customerName: "Priya Nair",
+        phone: "0091 98765-00003",
+        email: "priya.nair@example.com",
+        city: "Bengaluru",
+        state: "Karnataka",
+        sourceN: 2,
+        creatorN: 4,
+        assigneeN: 4,
+      },
+      {
+        n: 4,
+        customerName: "Karthik Iyer",
+        phone: "(98765) 00004",
+        city: "Chennai",
+        state: "Tamil Nadu",
+        sourceN: 1,
+        creatorN: 4,
+        assigneeN: 4,
+      },
+      {
+        n: 5,
+        customerName: "Neha Kapoor",
+        phone: "+91-98765-00005",
+        city: "Delhi",
+        sourceN: 2,
+        creatorN: 5,
+        assigneeN: 5,
+      },
+      {
+        n: 6,
+        customerName: "Rohan Desai",
+        phone: "9876500006",
+        city: "Ahmedabad",
+        state: "Gujarat",
+        sourceN: 2,
+        creatorN: 1,
+        assigneeN: null,
+      },
+      {
+        n: 7,
+        customerName: "Sunita Joshi",
+        phone: "not-a-phone-123",
+        message: "Walk-in card had unclear handwriting.",
+        sourceN: 1,
+        creatorN: 2,
+        assigneeN: null,
+      },
+      {
+        n: 8,
+        customerName: "Asha Rao (Second Enquiry)",
+        phone: "9876500008",
+        email: "asha.rao@example.com",
+        sourceN: 2,
+        creatorN: 1,
+        assigneeN: null,
+      },
+    ],
   },
   {
     // Exists so that isolation between businesses can be checked by hand.
@@ -61,10 +163,38 @@ const BUSINESSES: SeedBusiness[] = [
       { n: 1, email: "owner@second.click72.test", name: "Second Owner", role: "owner" },
       { n: 2, email: "sales1@second.click72.test", name: "Second Salesperson", role: "salesperson" },
     ],
+    leads: [
+      {
+        n: 1,
+        customerName: "Kiran Verma",
+        phone: "9876511111",
+        sourceN: 1,
+        creatorN: 2,
+        assigneeN: 2,
+      },
+      {
+        n: 2,
+        customerName: "Meera Kulkarni",
+        phone: "9876522222",
+        sourceN: 2,
+        creatorN: 1,
+        assigneeN: null,
+      },
+    ],
   },
 ];
 
-const ID_KINDS = { tenant: 1, user: 2, member: 3, team: 4, source: 5, reason: 6, invite: 7, staff: 8 } as const;
+const ID_KINDS = {
+  tenant: 1,
+  user: 2,
+  member: 3,
+  team: 4,
+  source: 5,
+  reason: 6,
+  invite: 7,
+  staff: 8,
+  lead: 9,
+} as const;
 
 /** Fixed, valid UUIDv7s: the same row gets the same id on every machine and every run. */
 export function seedId(block: string, kind: keyof typeof ID_KINDS, n = 1): string {
@@ -81,6 +211,7 @@ export async function runSeed({ password }: { password: string }): Promise<strin
   const { asPlatform, withTenant } = await import("../src/lib/db");
   const { hashPassword } = await import("../src/lib/password");
   const { createBusinessWithDefaults } = await import("../src/modules/tenant/create-business");
+  const { insertLeadTx } = await import("../src/modules/leads/leads.service");
   const { hashSessionToken, randomTokenBase64Url } = await import("../src/lib/hash");
   const { encryptSecret } = await import("../src/lib/crypto");
 
@@ -152,6 +283,43 @@ export async function runSeed({ password }: { password: string }): Promise<strin
           })),
           skipDuplicates: true,
         });
+      }
+      if (business.leads) {
+        for (const lead of business.leads) {
+          const leadId = seedId(block, "lead", lead.n);
+          const exists = await tx.lead.findUnique({ where: { id: leadId }, select: { id: true } });
+          if (exists) continue;
+          const creator = members.find((m) => m.n === lead.creatorN);
+          await insertLeadTx(
+            tx,
+            {
+              tenantId,
+              userId: seedId(block, "user", lead.creatorN),
+              membershipId: seedId(block, "member", lead.creatorN),
+              roleKey: creator?.role ?? "owner",
+              permissions: [],
+              timezone: "Asia/Kolkata",
+              defaultCountry: "IN",
+            },
+            {
+              customerName: lead.customerName,
+              phone: lead.phone,
+              altPhone: lead.altPhone,
+              email: lead.email,
+              city: lead.city,
+              state: lead.state,
+              interestedIn: lead.interestedIn,
+              message: lead.message,
+              sourceId: seedId(block, "source", lead.sourceN),
+            },
+            {
+              leadId,
+              assignedUserId: lead.assigneeN !== null ? seedId(block, "member", lead.assigneeN) : null,
+              now: new Date(now.getTime() + lead.n * 1_000),
+              skipAudit: true,
+            },
+          );
+        }
       }
     });
   }

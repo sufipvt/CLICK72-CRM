@@ -33,3 +33,24 @@ export const TENANT_SETTINGS_DEFAULTS: TenantSettings = {
   mfaRequired: false,
   leadNumberPrefix: "C72-LEAD",
 };
+
+export function storedSettingsObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+/** Merges known keys stored in `tenants.settings` over `TENANT_SETTINGS_DEFAULTS`. */
+export function resolveTenantSettings(value: unknown): TenantSettings {
+  const stored = storedSettingsObject(value);
+  const known: Record<string, unknown> = {};
+  for (const key of Object.keys(TENANT_SETTINGS_DEFAULTS)) {
+    if (key in stored) known[key] = stored[key];
+  }
+  return { ...TENANT_SETTINGS_DEFAULTS, ...known } as TenantSettings;
+}
+
+export function formatLeadDisplayNumber(
+  leadNumber: number | bigint,
+  prefix: string = TENANT_SETTINGS_DEFAULTS.leadNumberPrefix,
+): string {
+  return `${prefix}-${String(leadNumber).padStart(6, "0")}`;
+}

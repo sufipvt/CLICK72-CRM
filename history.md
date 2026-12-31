@@ -137,6 +137,14 @@ Format: **ID — decision.** *Why.* Status (`Proposed` = our choice, owner may o
   - **Who builds what.** The split by person (backend developer: backend; frontend developer: frontend) is replaced by a split by step: a step's row in `STEPS.md` says which folders it may touch, whoever builds it. Backend steps still merge before their frontend step, and the backend developer still reviews every pull request (D-022). New rows say "either developer"; whoever starts one writes their role there.
   - **CSV upload (answers Q-04).** Most new businesses arrive with an existing list, and step 2.1 builds the phone normalisation and duplicate rules an upload needs, so it moves from "near launch if time allows" to step 2.4: owner only, up to 5,000 rows, columns matched to lead fields, a row-by-row preview with errors and duplicates, then save or discard.
 
+### Leads create, phone normalisation, duplicates and scope (2026-12-31)
+- **D-032 — Phones are normalised with `libphonenumber-js/min` in `shared/`; duplicate checks lock per `(tenant, phone)` with a Postgres advisory lock; out-of-scope duplicates hide all details; salespeople self-assign on create; archived leads require `lead.restore` to view.** *Proposed (step 2.1).*
+  - **Phone library.** `shared/src/phone.ts` uses `libphonenumber-js/min` rather than hand-written regexes, which get Indian mobile/landline ranges and foreign `00`/`+` prefixes wrong. Numbers that fail validation still save with `phone_raw` and `phone_valid = false` (`e164 = null`) so manual entry never loses an enquiry.
+  - **Advisory lock & duplicate checks.** Inside the `withTenant` create transaction, each distinct parsed E.164 (`phone` and `altPhone`) acquires `pg_advisory_xact_lock(hashtextextended(tenant_id || ':' || e164, 0))` in sorted order before checking non-archived leads across both `normalised_phone` and `alt_normalised_phone`. Concurrent creates for the same phone number serialise cleanly (one 201, one 409) without deadlocks.
+  - **409 `DUPLICATE_LEAD` visibility.** If the matching lead passes `leads.policy.ts` `scopeWhere(ctx)`, `error.existing` carries `{ id, leadNumber, displayNumber, customerName, status, assigneeName }`. If outside the caller's scope, `error` omits `existing` completely and returns only `"A lead with this number already exists. Ask your manager."` so a salesperson cannot probe another salesperson's leads. `force: true` requires `lead.create_despite_duplicate` (403 for salespeople) and records `duplicate_of_lead_id` + `lead.duplicate_forced`. Email-only non-archived matches succeed with `possibleDuplicate: true`.
+  - **Atomic counter & assignment.** `tenant_counters` (`lead_number`) uses `INSERT … ON CONFLICT (tenant_id, key) DO UPDATE SET value = tenant_counters.value + 1 RETURNING value` so missing counter rows are created atomically. Leads added by a salesperson are assigned to self (`tenant_users.id`) with `lead_assignments` + `assignment` activity; leads added by an owner or manager start unassigned.
+  - **Archived visibility.** `scopeWhere` hides `archived_at IS NOT NULL` leads by default; `GET /leads/{id}` permits viewing archived leads only when the caller has `lead.restore` (owner). Reused by 2.2 list, search and exports.
+
 ### Earlier ideas that were replaced (kept for the record)
 - pg-boss queue → D-003. NestJS → D-002. Next.js with rewrites → D-011 + Caddy (D-008). RFC 9457 errors → D-007. Session-held active tenant → D-005. Separate ADR files → this log.
 
@@ -174,6 +182,7 @@ Format: **ID — decision.** *Why.* Status (`Proposed` = our choice, owner may o
 
 ## Session notes
 ### 2026-12-31
+- Step 2.1 (`POST /t/{tenantId}/leads`, `GET /t/{tenantId}/leads/{id}`, `normalisePhone` via `libphonenumber-js/min`, `leads.policy.ts`, `D-032`). `API_VERSION` 0.8.0. Seed now adds sample leads in both demo businesses via `insertLeadTx`. `tenant-isolation.test.ts` adds `leads/{id}` fixtures and role/archived scope coverage. Handoff: `docs/handoff/2.1-add-lead.md`.
 - Either developer can take backend and frontend steps; CSV lead upload is step 2.4 (D-031). Phase 2 rows added to `STEPS.md`; 1.6f marked Done (#21).
 
 ### 2026-12-26 (step 1.6)
