@@ -26,6 +26,7 @@ const DEFAULT_ERROR_MESSAGE = "Something went wrong. Please try again.";
 
 export class ApiHttpError extends Error {
   readonly status: number;
+  readonly body: unknown;
   readonly parsed: ParsedApiError;
 
   constructor(status: number, body: unknown, retryAfterSeconds?: number) {
@@ -33,6 +34,7 @@ export class ApiHttpError extends Error {
     super(parsed.message);
     this.name = "ApiHttpError";
     this.status = status;
+    this.body = body;
     this.parsed = parsed;
   }
 }

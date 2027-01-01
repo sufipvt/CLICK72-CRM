@@ -75,11 +75,11 @@ export const router = createBrowserRouter([
               },
               {
                 path: "leads/new",
-                lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).LeadNewPage }),
+                lazy: async () => ({ Component: (await import("@/pages/tenant/leads/LeadNewPage")).LeadNewPage }),
               },
               {
                 path: "leads/:leadId",
-                lazy: async () => ({ Component: (await import("@/pages/tenant/TenantPages")).LeadDetailPage }),
+                lazy: async () => ({ Component: (await import("@/pages/tenant/leads/LeadDetailPage")).LeadDetailPage }),
               },
               {
                 path: "follow-ups",
