@@ -3,7 +3,6 @@ import { ArrowLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router";
-import { z } from "zod";
 import { EmptyState } from "@/components/states/EmptyState";
 import { ErrorState } from "@/components/states/ErrorState";
 import { LoadingState } from "@/components/states/LoadingState";
@@ -14,70 +13,21 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { showToast } from "@/components/ui/toast";
 import { useCan, useCurrentMembership } from "@/features/auth/use-can";
+import { CannotAddLeadsCard } from "@/features/leads/CannotAddLeadsCard";
 import { DuplicateLeadDialog } from "@/features/leads/DuplicateLeadDialog";
 import {
-  type DuplicateLeadSummary,
-  getDuplicateLead,
-  type LeadCreateRequest,
-  useCreateLead,
-} from "@/features/leads/leads-api";
+  buildLeadPayload,
+  KNOWN_FIELDS,
+  type LeadFormFieldName,
+  type LeadFormValues,
+  leadFormSchema,
+  MESSAGE_MAX,
+} from "@/features/leads/lead-form";
+import { type DuplicateLeadSummary, getDuplicateLead, useCreateLead } from "@/features/leads/leads-api";
 import { useLeadSources } from "@/features/tenant/tenant-api";
 import { ApiHttpError, parseApiError } from "@/lib/api-error";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { getCountryName } from "@/pages/tenant/settings/business-form";
-
-const MESSAGE_MAX = 5000;
-
-const leadFormSchema = z.object({
-  customerName: z.string().trim().min(1, "Enter the customer's name.").max(120, "Use at most 120 characters."),
-  phone: z.string().trim().min(1, "Enter a phone number.").max(40, "Use at most 40 characters."),
-  altPhone: z.string().trim().max(40, "Use at most 40 characters."),
-  email: z
-    .string()
-    .trim()
-    .max(254, "Use at most 254 characters.")
-    .refine((val) => val === "" || z.string().email().safeParse(val).success, "Enter a valid email address."),
-  city: z.string().trim().max(100, "Use at most 100 characters."),
-  state: z.string().trim().max(100, "Use at most 100 characters."),
-  interestedIn: z.string().trim().max(200, "Use at most 200 characters."),
-  message: z.string().trim().max(MESSAGE_MAX, "Use at most 5,000 characters."),
-  sourceId: z.string().min(1, "Choose a lead source."),
-});
-
-type LeadFormValues = z.infer<typeof leadFormSchema>;
-type LeadFormFieldName = keyof LeadFormValues;
-
-const KNOWN_FIELDS = new Set<LeadFormFieldName>([
-  "customerName",
-  "phone",
-  "altPhone",
-  "email",
-  "city",
-  "state",
-  "interestedIn",
-  "message",
-  "sourceId",
-]);
-
-function optionalValue(raw: string): string | null {
-  const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-
-function buildLeadPayload(values: LeadFormValues, force = false): LeadCreateRequest {
-  return {
-    customerName: values.customerName.trim(),
-    phone: values.phone.trim(),
-    altPhone: optionalValue(values.altPhone),
-    email: optionalValue(values.email),
-    city: optionalValue(values.city),
-    state: optionalValue(values.state),
-    interestedIn: optionalValue(values.interestedIn),
-    message: optionalValue(values.message),
-    sourceId: values.sourceId,
-    ...(force ? { force: true } : {}),
-  };
-}
 
 export function LeadNewPage() {
   useDocumentTitle("New lead");
@@ -128,20 +78,7 @@ export function LeadNewPage() {
   const messageLength = messageValue.trim().length;
 
   if (!canCreate) {
-    return (
-      <Card className="mx-auto w-full max-w-md text-center">
-        <CardHeader>
-          <p className="text-sm font-semibold text-brand-600">403</p>
-          <CardTitle className="text-xl">Cannot add leads</CardTitle>
-          <CardDescription>You don&apos;t have permission to add leads.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex justify-center">
-          <Button variant="outline" asChild className="min-h-11">
-            <Link to={`/t/${tenantId}/leads`}>Back to leads</Link>
-          </Button>
-        </CardContent>
-      </Card>
-    );
+    return <CannotAddLeadsCard tenantId={tenantId} />;
   }
 
   if (sourcesQuery.isPending) {
@@ -296,7 +233,7 @@ export function LeadNewPage() {
                       <FormItem className="sm:col-span-2">
                         <FormLabel>Customer name *</FormLabel>
                         <FormControl>
-                          <Input placeholder="Asha Rao" autoComplete="name" {...field} />
+                          <Input placeholder="Customer's full name" autoComplete="name" {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -310,7 +247,7 @@ export function LeadNewPage() {
                       <FormItem>
                         <FormLabel>Phone *</FormLabel>
                         <FormControl>
-                          <Input type="tel" placeholder="+91 98765 43210" autoComplete="tel" {...field} />
+                          <Input type="tel" placeholder="Mobile or landline" autoComplete="tel" {...field} />
                         </FormControl>
                         <p className="text-xs text-ink-muted">
                           Include the country code for numbers outside {countryName}.
@@ -362,7 +299,7 @@ export function LeadNewPage() {
                       <FormItem>
                         <FormLabel>Email</FormLabel>
                         <FormControl>
-                          <Input type="email" placeholder="asha@example.com" autoComplete="email" {...field} />
+                          <Input type="email" placeholder="Optional" autoComplete="email" {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>

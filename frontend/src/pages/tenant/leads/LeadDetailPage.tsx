@@ -59,7 +59,9 @@ export function LeadDetailPage() {
     return <LoadingState label="Loading lead details..." />;
   }
 
-  if (leadQuery.error instanceof ApiHttpError && leadQuery.error.status === 404) {
+  // A malformed id in the URL gets 422 from the server; to the user it's the same as a missing lead.
+  const notFound = leadQuery.error instanceof ApiHttpError && [404, 422].includes(leadQuery.error.status);
+  if (notFound) {
     return (
       <Card className="mx-auto w-full max-w-md text-center">
         <CardHeader>
