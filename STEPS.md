@@ -23,7 +23,7 @@ One step = one branch = one pull request (AGENTS.md, D-022). Backend steps come 
 | 1.6 | Staff (admin app) login with mandatory MFA | backend developer | backend, shared, docs, root | 1.5 | Done | #20 |
 | 1.6f | Admin app sign-in and code screens (handoff `docs/handoff/1.6-staff-login.md`) | frontend developer | admin | 1.6 | Done | #21 |
 | 2.1 | Add a lead and open it: phone normalisation, lead numbers, duplicate rules, Idempotency-Key, lead scope policy, isolation fixtures for leads | frontend developer | backend, shared, docs, root | 1.6 | In review | – |
-| 2.1f | Add-lead form with duplicate dialog, lead detail layout | either developer | frontend | 2.1 | Not started | – |
+| 2.1f | Add-lead form with duplicate dialog, lead detail layout | frontend developer | frontend | 2.1 | In review | #24 |
 | 2.2 | Lead list: filters, sort, cursor paging, search (name, phone, email, lead number), top-bar quick search | either developer | backend, docs, root | 2.1 | Not started | – |
 | 2.2f | Lead list (table on laptop, cards on phone), filters, sort, paging, quick search | either developer | frontend | 2.2, 2.1f | Not started | – |
 | 2.3 | Edit a lead (`PATCH` with `If-Match`), archive and restore | either developer | backend, docs, root | 2.2 | Not started | – |

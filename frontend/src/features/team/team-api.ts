@@ -5,6 +5,9 @@ import { unwrap } from "@/api/unwrap";
 import { ME_QUERY_KEY } from "@/features/auth/use-me";
 import { leadSourcesQueryKey } from "@/features/tenant/tenant-api";
 import type { ApiHttpError } from "@/lib/api-error";
+import { formatBusinessDate } from "@/lib/date";
+
+export { formatBusinessDate };
 
 export type Member = components["schemas"]["Member"];
 export type MemberList = components["schemas"]["MemberList"];
@@ -53,22 +56,6 @@ export function teamsQueryKey(tenantId: string) {
 
 export function rolesQueryKey(tenantId: string) {
   return ["tenant", tenantId, "roles"] as const;
-}
-
-export function formatBusinessDate(iso: string | null | undefined, timeZone?: string, withTime = false): string {
-  if (!iso) return "—";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-
-  const options: Intl.DateTimeFormatOptions = withTime
-    ? { dateStyle: "medium", timeStyle: "short", timeZone: timeZone || "UTC" }
-    : { dateStyle: "medium", timeZone: timeZone || "UTC" };
-
-  try {
-    return new Intl.DateTimeFormat("en-IN", options).format(date);
-  } catch {
-    return new Intl.DateTimeFormat("en-IN", { ...options, timeZone: "UTC" }).format(date);
-  }
 }
 
 export function useMembersInfinite(tenantId: string, filters: MemberFilters, enabled = true) {

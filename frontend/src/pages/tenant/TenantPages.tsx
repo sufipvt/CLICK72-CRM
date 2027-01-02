@@ -1,45 +1,20 @@
 import { Link, useParams } from "react-router";
 import { Button } from "@/components/ui/button";
+import { useCan } from "@/features/auth/use-can";
 import { PlaceholderCard } from "@/pages/PlaceholderCard";
 
 export function LeadsPage() {
   const { tenantId = "demo" } = useParams();
+  const canCreateLead = useCan("lead.create");
   return (
     <PlaceholderCard title="Leads" section="Leads" description="Central lead database list placeholder.">
-      <div className="flex flex-wrap gap-3">
-        <Button asChild className="min-h-11">
-          <Link to={`/t/${tenantId}/leads/new`}>New lead</Link>
-        </Button>
-        <Button variant="outline" asChild className="min-h-11">
-          <Link to={`/t/${tenantId}/leads/lead-101`}>View sample lead</Link>
-        </Button>
-      </div>
-    </PlaceholderCard>
-  );
-}
-
-export function LeadNewPage() {
-  const { tenantId = "demo" } = useParams();
-  return (
-    <PlaceholderCard title="New Lead" section="Leads" description="Manual lead entry form placeholder.">
-      <Button variant="outline" asChild className="min-h-11">
-        <Link to={`/t/${tenantId}/leads`}>Back to leads</Link>
-      </Button>
-    </PlaceholderCard>
-  );
-}
-
-export function LeadDetailPage() {
-  const { tenantId = "demo", leadId = "lead-101" } = useParams();
-  return (
-    <PlaceholderCard
-      title={`Lead ${leadId}`}
-      section="Lead Detail"
-      description="Lead profile, activity timeline, follow-ups, and enquiries placeholder."
-    >
-      <Button variant="outline" asChild className="min-h-11">
-        <Link to={`/t/${tenantId}/leads`}>Back to leads</Link>
-      </Button>
+      {canCreateLead ? (
+        <div className="flex flex-wrap gap-3">
+          <Button asChild className="min-h-11">
+            <Link to={`/t/${tenantId}/leads/new`}>Add lead</Link>
+          </Button>
+        </div>
+      ) : null}
     </PlaceholderCard>
   );
 }

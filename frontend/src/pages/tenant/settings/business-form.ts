@@ -75,6 +75,12 @@ export function buildCountryOptions(currentCode: string): Array<{ code: string; 
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
+export function getCountryName(code: string | undefined): string {
+  if (!code) return "your business country";
+  const display = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
+  return display.of(code) ?? code;
+}
+
 export const REMINDER_PRESETS = [
   { label: "15 min", value: 15 },
   { label: "30 min", value: 30 },
